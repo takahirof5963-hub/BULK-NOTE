@@ -1310,7 +1310,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.1 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.2 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1788,12 +1788,17 @@ const app = {
     if(!confirm(`CSVを解析しました（単位:${csvUnit}）\n\n・記録 ${keys.length}件（${days}日分）\n・新規種目 ${newNames.length}件\n・既存と重複 ${dup}件 → スキップ\n・読めなかった行 ${skipped}\n\n取り込みますか？`)) return;
 
     // apply
-    newNames.forEach(n=>{ const e={id:uid(),name:n,cat:"free",part:"その他",days:[],priority:2,memo:"",target:10,paused:false};
+    // detect bodyweight exercises: any set logged with weight 0 (reps>0) = 自重
+    const bwNames=new Set();
+    keys.forEach(k=>{ const g=groups[k]; if(g.sets.some(s=>(+s.weight===0)&&(+s.reps>0))) bwNames.add(g.name); });
+    newNames.forEach(n=>{ const e={id:uid(),name:n,cat:bwNames.has(n)?"bw":"free",part:bwNames.has(n)?"背中":"その他",days:[],priority:2,memo:"",target:10,paused:false};
       S.exercises.push(e); nameMap[n]=e.id; });
     let added=0;
     keys.forEach(k=>{ const g=groups[k]; const id=nameMap[g.name];
       if(S.logs.some(l=>l.exerciseId===id && l.date===g.date)) return; // skip dup
-      S.logs.push({id:uid(),exerciseId:id,date:g.date,sets:g.sets,memo:""}); added++; });
+      const exObj=S.exercises.find(e=>e.id===id);
+      const isBw=(exObj&&exObj.cat==="bw")||bwNames.has(g.name);
+      S.logs.push({id:uid(),exerciseId:id,date:g.date,sets:g.sets,memo:"",bw:isBw}); added++; });
     persist(); this.render(this.tab);
     toast(`${added}件の記録を取り込みました`);
     if(newNames.length) setTimeout(()=>alert(`新規種目は部位「その他」で追加しました。\n「種目」タブから部位・曜日を設定してください：\n\n${newNames.slice(0,15).join("\n")}${newNames.length>15?`\n…他${newNames.length-15}件`:''}`),400);
