@@ -461,11 +461,14 @@ function suggestNext(exId){
   const targetReps = ex && ex.target ? ex.target : 10;
   const u=U(); const topDisp=fromKg(top.w,u);
   if(top.r>=targetReps){
+    // 目標レップ達成 → 重量を上げ、回数は目標のまま（重量と回数を同時に上げない）
     const inc = u==="kg" ? (topDisp>=40?2.5:1.25) : 5;
     const newDisp=Math.round((topDisp+inc)*4)/4;
-    return {weight:toKg(newDisp,u), reps:Math.max(6,targetReps-2), reason:`前回トップ ${fmtW(top.w)}${u}×${top.r} で目標到達。+${inc}${u}`};
+    return {weight:toKg(newDisp,u), reps:targetReps, reason:`前回 ${fmtW(top.w)}${u}×${top.r} で目標${targetReps}回を達成 → +${inc}${u}、同じ${targetReps}回を狙う`};
   } else {
-    return {weight:top.w, reps:top.r+1, reason:`前回 ${fmtW(top.w)}${u}×${top.r}。同重量で+1レップを狙う`};
+    // 未達 → 同重量のまま、目標回数に向けて1レップ増やす（目標は超えない）
+    const nr=Math.min(targetReps, top.r+1);
+    return {weight:top.w, reps:nr, reason:`前回 ${fmtW(top.w)}${u}×${top.r}。同重量で${nr}回を狙う`};
   }
 }
 
@@ -529,6 +532,10 @@ const app = {
     this.applyTheme(S.settings.theme||"normal");
     const d=new Date();
     this.el("todayDate").textContent=`${d.getMonth()+1}/${d.getDate()} (${DOW[d.getDay()]})`;
+    // recompute timer from wall-clock when returning from background
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden) this.tickTimer(); });
+    window.addEventListener("focus",()=>this.tickTimer());
+    window.addEventListener("pageshow",()=>this.tickTimer());
     this.go("today");
   },
   applyTheme(t){
@@ -1303,7 +1310,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v0.9 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.1 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1543,7 +1550,7 @@ const app = {
   },
 
   // ---- interval timer ----
-  _timer:null,_tleft:0,_tbase:0,_presetEdit:false,_timerUIopen:false,_miniT:null,
+  _timer:null,_tleft:0,_tbase:0,_tEnd:null,_presetEdit:false,_timerUIopen:false,_miniT:null,
   updateMini(finished){
     const m=this.el("timerMini"); if(!m)return;
     const t=this.el("timerMiniT");
@@ -1599,20 +1606,27 @@ const app = {
     S.settings.presets=p; persist(); toast(fmtSec(this._tbase)+" を登録"); } this.drawTimer(); },
   delPreset(t){ S.settings.presets=(S.settings.presets||[]).filter(x=>x!==t); persist(); this.drawTimer(); },
   toggleTimer(){
-    if(this._timer){ clearInterval(this._timer); this._timer=null; if(this.el("tStart"))this.el("tStart").textContent="再開"; this.updateMini(); return; }
+    if(this._timer){ clearInterval(this._timer); this._timer=null; this._tEnd=null;
+      if(this.el("tStart"))this.el("tStart").textContent="再開"; this.updateMini(); return; }
     if(this._tleft<=0){ this._tleft=this._tbase; }
+    this._tEnd=Date.now()+this._tleft*1000;              // absolute target time (survives throttling)
     if(this.el("tStart"))this.el("tStart").textContent="一時停止"; if(this.el("tDisp"))this.el("tDisp").style.color="";
     this.updateMini();
-    this._timer=setInterval(()=>{
-      this._tleft--; if(this.el("tDisp")) this.el("tDisp").textContent=fmtSec(Math.max(0,this._tleft));
-      this.updateMini();
-      if(this._tleft<=0){ clearInterval(this._timer); this._timer=null; beep();
-        if(navigator.vibrate)navigator.vibrate([200,100,200]);
-        if(this.el("tStart"))this.el("tStart").textContent="スタート";
-        if(this.el("tDisp"))this.el("tDisp").style.color="var(--accent)";
-        this.updateMini(true);
-        toast("インターバル終了！"); }
-    },1000);
+    this._timer=setInterval(()=>this.tickTimer(),250);
+  },
+  tickTimer(){
+    if(!this._timer||this._tEnd==null) return;
+    this._tleft=Math.ceil((this._tEnd-Date.now())/1000); // recompute from wall-clock, not decrement
+    if(this._tleft<=0){
+      clearInterval(this._timer); this._timer=null; this._tEnd=null; this._tleft=0;
+      if(this.el("tDisp")){ this.el("tDisp").textContent=fmtSec(0); this.el("tDisp").style.color="var(--accent)"; }
+      if(this.el("tStart"))this.el("tStart").textContent="スタート";
+      beep(); if(navigator.vibrate)navigator.vibrate([200,100,200]);
+      this.updateMini(true); toast("インターバル終了！");
+      return;
+    }
+    if(this.el("tDisp")) this.el("tDisp").textContent=fmtSec(this._tleft);
+    this.updateMini();
   },
   resetTimer(){ if(this._timer){clearInterval(this._timer);this._timer=null;}
     this._tleft=this._tbase; if(this.el("tDisp")){this.el("tDisp").textContent=fmtSec(this._tleft);this.el("tDisp").style.color="";}
