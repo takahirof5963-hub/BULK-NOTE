@@ -419,6 +419,7 @@ function fromKg(kg,u){ kg=+kg||0; return u==="lb"? kg/LB : kg; }
 function dW(kg,u){ return Math.round(fromKg(kg,u||U())*10)/10; }
 function fmtW(kg,u){ const v=dW(kg,u); return Number.isInteger(v)?String(v):v.toFixed(1); }
 function dVol(kg,u){ return Math.round(fromKg(kg,u||U())); }
+function setDisp(l,s){ if(l&&l.bw) return (+s.weight>0?`+${fmtW(s.weight)}${U()}`:'自重'); return fmtW(s.weight); }
 function est1RM(w,r){ if(!w||!r) return 0; if(r==1) return w; return Math.round(w*(1+r/30)); } // Epley
 function exLogs(exId){ return S.logs.filter(l=>l.exerciseId===exId).sort((a,b)=>a.date<b.date?1:-1); }
 function lastLog(exId){ return exLogs(exId)[0]||null; }
@@ -632,9 +633,10 @@ const app = {
         <div class="small">右下の＋から最初の種目を登録しよう</div></div>`;
       this.el("v-menu").innerHTML=h; return;
     }
-    const sortFn=(a,b)=> (S.settings.sortBy==="recency")
-      ? this._recencyCmp(a,b)
-      : ((b.priority||0)-(a.priority||0) || this._recencyCmp(a,b));
+    const sortFn=(a,b)=> ((a.paused?1:0)-(b.paused?1:0))
+      || ((S.settings.sortBy==="recency")
+          ? this._recencyCmp(a,b)
+          : ((b.priority||0)-(a.priority||0) || this._recencyCmp(a,b)));
     const row=(e,c)=>{
       const ll=lastLog(e.id);
       const since=ll?daysBetween(ll.date,todayStr()):null;
@@ -762,11 +764,11 @@ const app = {
     logs.forEach(l=>{
       const ex=S.exercises.find(e=>e.id===l.exerciseId);
       const top=logTopSet(l); dayVol+=logVolume(l);
-      h+=`<div class="card" style="padding:12px 14px">
+      h+=`<div class="card${ex?' tap':''}" style="padding:12px 14px"${ex?` onclick="app.recordSheet('${l.exerciseId}','${l.date}')"`:''}>
         <div class="between"><div class="b">${ex?esc(ex.name):"（削除済み種目）"} ${l.time?`<span class="xs muted tnum" style="font-weight:400">${l.time}</span>`:''} ${l.pr?'<span class="pr">🏆 PR</span>':''}</div>
-          <div class="xs muted tnum">1RM ${top?fmtW(top.e):0}${U()}</div></div>
+          <div class="xs muted tnum">${l.bw&&logVolume(l)===0?'自重':`1RM ${top?fmtW(top.e):0}${U()}`}</div></div>
         <div class="small tnum" style="margin-top:5px;color:var(--muted)">
-          ${l.sets.map(s=>`${fmtW(s.weight)}×${s.reps}`).join(" / ")} ・ ${dVol(logVolume(l))}${U()}</div>
+          ${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}`).join(" / ")}${logVolume(l)?` ・ ${dVol(logVolume(l))}${U()}`:''}</div>
         ${l.memo?`<div class="xs" style="margin-top:5px;color:var(--blue)">📝 ${esc(l.memo)}</div>`:''}
       </div>`;
     });
@@ -826,13 +828,13 @@ const app = {
     exLogs(exId).slice(0,30).forEach(l=>{
       const top=logTopSet(l);
       const isPR=l.pr||prSet.has(l.id);
-      h+=`<div class="card" style="padding:11px 13px${isPR?';border-color:rgba(242,201,76,.45)':''}">
+      h+=`<div class="card tap" style="padding:11px 13px${isPR?';border-color:rgba(242,201,76,.45)':''}" onclick="app.recordSheet('${exId}','${l.date}')">
         <div class="between">
           <div class="b tnum">${fmtDate(l.date)}${l.time?` <span class="xs muted" style="font-weight:400">${l.time}</span>`:''} ${isPR?'<span class="pr">🏆 PR</span>':''}</div>
-          <div class="small muted tnum">推定1RM ${top?fmtW(top.e):0}${U()} ・ ${dVol(logVolume(l))}${U()}</div>
+          <div class="small muted tnum">${l.bw&&logVolume(l)===0?'自重':`推定1RM ${top?fmtW(top.e):0}${U()} ・ ${dVol(logVolume(l))}${U()}`}</div>
         </div>
         <div class="small tnum" style="margin-top:5px;color:var(--muted)">
-          ${l.sets.map(s=>`${s.weight}×${s.reps}${s.rpe?`<span style="color:var(--muted2)">@${s.rpe}</span>`:''}`).join(" / ")}
+          ${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}${s.rpe?`<span style="color:var(--muted2)">@${s.rpe}</span>`:''}`).join(" / ")}
         </div>
         ${l.memo?`<div class="xs" style="margin-top:5px;color:var(--blue)">📝 ${esc(l.memo)}</div>`:''}
       </div>`;
@@ -1278,7 +1280,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v0.7 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v0.8 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1321,7 +1323,7 @@ const app = {
       <label class="f">メモ（フォーム・マシン設定など）</label>
       <textarea class="field" id="exMemo" placeholder="シート高さ4 / 足幅...">${esc(e.memo)}</textarea>`;
     h+=`<div class="row" style="gap:10px;margin-top:4px">`;
-    if(id) h+=`<button class="btn" onclick="app.togglePause('${id}')">${e.paused?'休止解除':'休止する'}</button>`;
+    if(id) h+=`<button class="btn ${e.paused?'acc':''}" onclick="app.togglePause()">${e.paused?'休止中（タップで解除）':'休止する'}</button>`;
     h+=`<button class="btn acc grow" onclick="app.saveExercise()">保存</button></div>`;
     if(id) h+=`<button class="btn full danger ghost" style="margin-top:10px" onclick="app.delExercise('${id}')">この種目を削除</button>`;
     this.openSheet(h);
@@ -1335,8 +1337,7 @@ const app = {
   toggleDay(d){ this._grabEx(); const e=this._editEx;
     e.days.includes(d)? e.days=e.days.filter(x=>x!==d) : e.days.push(d);
     this.drawExerciseEditor(); },
-  togglePause(id){ const ex=S.exercises.find(e=>e.id===id); ex.paused=!ex.paused; persist();
-    this.closeSheet(); this.render(this.tab); toast(ex.paused?"休止しました":"再開しました"); },
+  togglePause(){ this._grabEx(); this._editEx.paused=!this._editEx.paused; this.drawExerciseEditor(); },
   saveExercise(){ this._grabEx(); const e=this._editEx, id=this._editId;
     if(!e.name.trim()){ toast("種目名を入力してください"); return; }
     if(id){ const i=S.exercises.findIndex(x=>x.id===id); S.exercises[i]={...S.exercises[i],...e}; }
@@ -1346,18 +1347,57 @@ const app = {
   delExercise(id){ if(!confirm("種目と関連する記録は残りますが、種目一覧から削除します。よろしいですか？"))return;
     S.exercises=S.exercises.filter(e=>e.id!==id); persist(); this.closeSheet(); this.render(this.tab); toast("削除しました"); },
 
+  // ---- off-schedule picker ----
+  pickFreeRecord(){
+    const tk=dowKey();
+    const all=S.exercises.slice();
+    if(!all.length){ toast("先に「種目」タブで種目を登録してください"); return; }
+    let h=`<h2>種目を選んで記録</h2>
+      <div class="xs muted" style="margin:-6px 0 12px">曜日の設定に関係なく、どの種目でも記録できます</div>`;
+    const rowHtml=(e)=>{
+      const c=CATS[e.cat];
+      const ll=lastLog(e.id);
+      const since=ll?daysBetween(ll.date,todayStr()):null;
+      return `<div class="ex ${e.paused?'done':''}" onclick="app.recordSheet('${e.id}')">
+        <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
+        <div class="grow">
+          <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
+          <div class="meta">${e.part} ・ ${since===null?'記録なし':since===0?'今日実施済み':since+'日前'}${e.days.includes(tk)?'':' ・ 今日は予定外'}</div>
+        </div>
+        <svg width="22" height="22" viewBox="0 0 24 24" style="stroke:var(--muted2);fill:none;stroke-width:2;stroke-linecap:round"><path d="M9 18l6-6-6-6"/></svg>
+      </div>`;
+    };
+    Object.keys(CATS).forEach(k=>{
+      const g=all.filter(e=>e.cat===k && !e.paused); if(!g.length)return;
+      const c=CATS[k];
+      h+=`<div class="sec-label" style="color:${c.color}">${c.label}</div>`;
+      g.forEach(e=>{ h+=rowHtml(e); });
+    });
+    const paused=all.filter(e=>e.paused);
+    if(paused.length){
+      h+=`<div class="sec-label" style="color:var(--muted2)">休止中（後回し）</div>`;
+      paused.forEach(e=>{ h+=rowHtml(e); });
+    }
+    this.openSheet(h);
+  },
+
   // ---- record sheet ----
   _rec:null,
-  recordSheet(exId){
+  recordSheet(exId, dateArg){
     const ex=S.exercises.find(e=>e.id===exId);
     const last=lastLog(exId);
     const sug=suggestNext(exId);
-    const existing=S.logs.find(l=>l.exerciseId===exId && l.date===todayStr());
+    const date=dateArg||todayStr();
+    const existing=S.logs.find(l=>l.exerciseId===exId && l.date===date);
     const unit=(existing&&existing.unit)||U();
+    const isBw = !!(ex && ex.cat==="bw");
+    let bwMode="load";
+    if(isBw){ bwMode = existing ? (existing.sets.every(s=>!(+s.weight))?"bw":"load") : "bw"; }
     let sets;
-    if(last){ sets=last.sets.map(s=>({weight:dW(s.weight,unit),reps:s.reps,rpe:s.rpe||""})); }
+    if(existing){ sets=existing.sets.map(s=>({weight:dW(s.weight,unit),reps:s.reps,rpe:s.rpe||""})); }
+    else if(last){ sets=last.sets.map(s=>({weight:dW(s.weight,unit),reps:s.reps,rpe:s.rpe||""})); }
     else { sets=[{weight:sug?dW(sug.weight,unit):"",reps:sug?sug.reps:"",rpe:""}]; }
-    this._rec={exId, sets, unit, memo:existing?(existing.memo||""):"", date:todayStr(),
+    this._rec={exId, sets, unit, isBw, bwMode, memo:existing?(existing.memo||""):"", date,
       time:(existing&&existing.time)||nowHM()};
     this.drawRecord(ex,last,sug);
   },
@@ -1370,13 +1410,20 @@ const app = {
       <input class="field tnum" type="time" id="recTime" value="${r.time||''}" style="margin:0;flex:0 0 108px;min-width:0"
         onchange="app._rec.time=this.value">
     </div>`;
-    h+=`<div class="between" style="margin-bottom:12px">
+    if(r.isBw){ h+=`<div class="between" style="margin-bottom:12px">
+      <label class="f" style="margin:0">記録タイプ</label>
+      <div class="seg" style="margin:0;width:160px">
+        <button class="${r.bwMode==='bw'?'on':''}" onclick="app.setBwMode('bw')">自重</button>
+        <button class="${r.bwMode==='load'?'on':''}" onclick="app.setBwMode('load')">荷重</button>
+      </div>
+    </div>`; }
+    if(!(r.isBw && r.bwMode==='bw')){ h+=`<div class="between" style="margin-bottom:12px">
       <label class="f" style="margin:0">入力単位</label>
       <div class="seg" style="margin:0;width:120px">
         <button class="${r.unit==='kg'?'on':''}" onclick="app.setRecUnit('kg')">kg</button>
         <button class="${r.unit==='lb'?'on':''}" onclick="app.setRecUnit('lb')">lb</button>
       </div>
-    </div>`;
+    </div>`; }
     if(sug){ h+=`<div class="card" style="padding:11px 13px;margin-bottom:12px;border-color:rgba(198,242,78,.3)">
       <div class="between"><div class="small bb" style="color:var(--accent)">推奨セット</div>
       <button class="btn sm acc" onclick="app.applySuggest()">この値を入れる</button></div>
@@ -1384,7 +1431,7 @@ const app = {
     if(last && last.memo){ h+=`<div class="card" style="padding:10px 12px;margin-bottom:12px;border-color:rgba(84,168,240,.3)">
       <div class="xs bb" style="color:var(--blue)">前回のメモ</div><div class="small" style="margin-top:3px">${esc(last.memo)}</div></div>`; }
 
-    h+=`<div class="colhead"><span>#</span><span>重量(${r.unit})</span><span>回数</span><span>RPE</span><span></span></div>
+    h+=`<div class="colhead"><span>#</span><span>${(r.isBw&&r.bwMode==='bw')?'自重':`${r.isBw?'加重':'重量'}(${r.unit})`}</span><span>回数</span><span>RPE</span><span></span></div>
       <div id="setList">`;
     r.sets.forEach((s,i)=>{ h+=this.setRowHtml(s,i); });
     h+=`</div>
@@ -1392,17 +1439,25 @@ const app = {
       <label class="f">セッションメモ</label>
       <textarea class="field" id="recMemo" placeholder="調子・フォーム・次回への申し送り">${esc(r.memo)}</textarea>
       <button class="btn acc full" onclick="app.saveRecord()">記録する</button>`;
+    if(S.logs.some(l=>l.exerciseId===r.exId && l.date===r.date)) h+=`<button class="btn full danger ghost" style="margin-top:10px" onclick="app.delRecord('${r.exId}','${r.date}')">この記録を削除</button>`;
     h+=`<div id="rmPreview" class="xs muted tnum" style="text-align:center;margin-top:10px"></div>`;
     this.openSheet(h);
     this.updateRMPreview();
   },
   _grabRec(){ const r=this._rec; if(!r)return;
+    const bw = r.isBw && r.bwMode==='bw';
     document.querySelectorAll("#setList .setrow").forEach(row=>{
       const i=+row.dataset.i, ins=row.querySelectorAll("input");
-      if(r.sets[i]){ r.sets[i].weight=ins[0].value; r.sets[i].reps=ins[1].value; r.sets[i].rpe=ins[2].value; }
+      if(!r.sets[i]) return;
+      if(bw){ r.sets[i].weight=0; r.sets[i].reps=ins[0]?ins[0].value:""; r.sets[i].rpe=ins[1]?ins[1].value:""; }
+      else { r.sets[i].weight=ins[0].value; r.sets[i].reps=ins[1].value; r.sets[i].rpe=ins[2].value; }
     });
     if(this.el("recMemo")) r.memo=this.el("recMemo").value;
   },
+  setBwMode(m){ const r=this._rec; if(!r||r.bwMode===m)return; this._grabRec(); r.bwMode=m;
+    const ex=S.exercises.find(e=>e.id===r.exId); this.drawRecord(ex,lastLog(r.exId),suggestNext(r.exId)); },
+  delRecord(exId,date){ if(!confirm("この記録を削除しますか？"))return;
+    S.logs=S.logs.filter(l=>!(l.exerciseId===exId && l.date===date)); persist(); this.closeSheet(); this.render(this.tab); toast("削除しました"); },
   setRecUnit(u){ const r=this._rec; if(!r||r.unit===u)return;
     this._grabRec();
     r.sets.forEach(s=>{ if(s.weight!==""&&s.weight!=null){ s.weight=dW(toKg(s.weight,r.unit),u); } });
@@ -1411,9 +1466,13 @@ const app = {
     this.drawRecord(ex,lastLog(r.exId),suggestNext(r.exId));
   },
   setRowHtml(s,i){
+    const r=this._rec; const bw = r && r.isBw && r.bwMode==='bw';
+    const wcell = bw
+      ? `<div style="display:flex;align-items:center;justify-content:center;color:var(--muted2);font-size:12px">自重</div>`
+      : `<input type="number" inputmode="decimal" placeholder="0" value="${s.weight}" oninput="app.editSet(${i},'weight',this.value)">`;
     return `<div class="setrow" data-i="${i}">
       <div class="idx">${i+1}</div>
-      <input type="number" inputmode="decimal" placeholder="0" value="${s.weight}" oninput="app.editSet(${i},'weight',this.value)">
+      ${wcell}
       <input type="number" inputmode="numeric" placeholder="0" value="${s.reps}" oninput="app.editSet(${i},'reps',this.value)">
       <input type="number" inputmode="decimal" placeholder="-" value="${s.rpe}" oninput="app.editSet(${i},'rpe',this.value)">
       <div class="del" onclick="app.delSet(${i})">×</div>
@@ -1433,15 +1492,19 @@ const app = {
     this.el("setList").innerHTML=r.sets.map((s,j)=>this.setRowHtml(s,j)).join("");
     this.updateRMPreview(); },
   updateRMPreview(){ const r=this._rec; if(!r)return;
+    const el=this.el("rmPreview"); if(!el)return;
+    if(r.isBw && r.bwMode==='bw'){ const reps=r.sets.reduce((s,x)=>s+(+x.reps||0),0);
+      el.innerHTML=`自重 ・ 合計 <b style="color:var(--accent)">${reps}</b> レップ`; return; }
     let best=0,vol=0; r.sets.forEach(s=>{ best=Math.max(best,est1RM(+s.weight,+s.reps)); vol+=(+s.weight||0)*(+s.reps||0); });
-    const el=this.el("rmPreview"); if(el) el.innerHTML=`推定1RM <b style="color:var(--accent)">${Math.round(best*10)/10}${r.unit}</b> ・ 挙上量 ${Math.round(vol)}${r.unit}`; },
+    el.innerHTML=`推定1RM <b style="color:var(--accent)">${Math.round(best*10)/10}${r.unit}</b> ・ 挙上量 ${Math.round(vol)}${r.unit}`; },
   saveRecord(){ const r=this._rec;
     this._grabRec();
-    r.sets=r.sets.filter(s=>(+s.weight||+s.reps));
-    if(!r.sets.length){ toast("重量か回数を入力してください"); return; }
+    const bw = r.isBw && r.bwMode==='bw';
+    r.sets=r.sets.filter(s=> bw ? (+s.reps) : (+s.weight||+s.reps));
+    if(!r.sets.length){ toast(bw?"回数を入力してください":"重量か回数を入力してください"); return; }
     const idx=S.logs.findIndex(l=>l.exerciseId===r.exId && l.date===r.date);
-    const log={id:idx>=0?S.logs[idx].id:uid(),exerciseId:r.exId,date:r.date,time:r.time||null,unit:r.unit,
-      sets:r.sets.map(s=>({weight:Math.round(toKg(s.weight,r.unit)*1000)/1000,reps:+s.reps||0,rpe:s.rpe?+s.rpe:null})),memo:r.memo};
+    const log={id:idx>=0?S.logs[idx].id:uid(),exerciseId:r.exId,date:r.date,time:r.time||null,unit:r.unit,bw:r.isBw||false,
+      sets:r.sets.map(s=>({weight: bw?0:Math.round(toKg(s.weight,r.unit)*1000)/1000,reps:+s.reps||0,rpe:s.rpe?+s.rpe:null})),memo:r.memo};
     // PR detection: best est1RM among OTHER logs of this exercise
     const prevBest=S.logs.reduce((b,l)=>{
       if(l.exerciseId!==r.exId || (idx>=0&&l.id===log.id)) return b;
