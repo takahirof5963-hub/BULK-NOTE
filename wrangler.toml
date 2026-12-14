@@ -1,0 +1,7 @@
+name = "bulk-note"
+compatibility_date = "2026-12-14"
+
+# 静的サイト：ルート直下のファイル(index.html / icon-*.png / manifest.json / sw.js / privacy.html)を
+# そのまま配信する。ビルド工程は不要。
+[assets]
+directory = "./"
