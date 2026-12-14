@@ -427,6 +427,7 @@ function dW(kg,u){ return Math.round(fromKg(kg,u||U())*10)/10; }
 function fmtW(kg,u){ const v=dW(kg,u); return Number.isInteger(v)?String(v):v.toFixed(1); }
 function dVol(kg,u){ return Math.round(fromKg(kg,u||U())); }
 function setDisp(l,s){ if(l&&l.bw) return (+s.weight>0?`+${fmtW(s.weight)}${U()}`:'自重'); return fmtW(s.weight); }
+function typeTag(s){ return s&&s.type==='neg'?` <span style="color:var(--orange);font-weight:700">ネガ</span>`:s&&s.type==='assist'?` <span style="color:var(--blue);font-weight:700">補助</span>`:''; }
 function est1RM(w,r){ if(!w||!r) return 0; if(r==1) return w; return Math.round(w*(1+r/30)); } // Epley
 function exLogs(exId){ return S.logs.filter(l=>l.exerciseId===exId).sort((a,b)=>a.date<b.date?1:-1); }
 function lastLog(exId){ return exLogs(exId)[0]||null; }
@@ -606,7 +607,7 @@ const app = {
           <div class="cat" style="${c?`background:${c.bg};color:${c.color}`:'background:var(--surface2);color:var(--muted)'}">${c?c.short:'?'}</div>
           <div class="grow">
             <div class="name ellip">${ex?esc(ex.name):'（削除済み種目）'} ${l.time?`<span class="xs muted tnum" style="font-weight:400">${l.time}</span>`:''} ${l.pr?'<span class="pr">🏆 PR</span>':''}</div>
-            <div class="meta">${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}`).join(" / ")}</div>
+            <div class="meta">${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}${typeTag(s)}`).join(" / ")}</div>
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" style="stroke:var(--muted2);fill:none;stroke-width:2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
         </div>`;
@@ -798,7 +799,7 @@ const app = {
         <div class="between"><div class="b">${ex?esc(ex.name):"（削除済み種目）"} ${l.time?`<span class="xs muted tnum" style="font-weight:400">${l.time}</span>`:''} ${l.pr?'<span class="pr">🏆 PR</span>':''}</div>
           <div class="xs muted tnum">${l.bw&&logVolume(l)===0?'自重':`1RM ${top?fmtW(top.e):0}${U()}`}</div></div>
         <div class="small tnum" style="margin-top:5px;color:var(--muted)">
-          ${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}`).join(" / ")}${logVolume(l)?` ・ ${dVol(logVolume(l))}${U()}`:''}</div>
+          ${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}${typeTag(s)}`).join(" / ")}${logVolume(l)?` ・ ${dVol(logVolume(l))}${U()}`:''}</div>
         ${l.memo?`<div class="xs" style="margin-top:5px;color:var(--blue)">📝 ${esc(l.memo)}</div>`:''}
       </div>`;
     });
@@ -864,7 +865,7 @@ const app = {
           <div class="small muted tnum">${l.bw&&logVolume(l)===0?'自重':`推定1RM ${top?fmtW(top.e):0}${U()} ・ ${dVol(logVolume(l))}${U()}`}</div>
         </div>
         <div class="small tnum" style="margin-top:5px;color:var(--muted)">
-          ${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}${s.rpe?`<span style="color:var(--muted2)">@${s.rpe}</span>`:''}`).join(" / ")}
+          ${l.sets.map(s=>`${setDisp(l,s)}×${s.reps}${typeTag(s)}${s.rpe?`<span style="color:var(--muted2)">@${s.rpe}</span>`:''}`).join(" / ")}
         </div>
         ${l.memo?`<div class="xs" style="margin-top:5px;color:var(--blue)">📝 ${esc(l.memo)}</div>`:''}
       </div>`;
@@ -1310,7 +1311,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.2 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.3 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1355,7 +1356,9 @@ const app = {
     h+=`<div class="row" style="gap:10px;margin-top:4px">`;
     if(id) h+=`<button class="btn ${e.paused?'acc':''}" onclick="app.togglePause()">${e.paused?'休止中（タップで解除）':'休止する'}</button>`;
     h+=`<button class="btn acc grow" onclick="app.saveExercise()">保存</button></div>`;
-    if(id) h+=`<button class="btn full danger ghost" style="margin-top:10px" onclick="app.delExercise('${id}')">この種目を削除</button>`;
+    if(id){ const n=S.logs.filter(l=>l.exerciseId===id).length;
+      if(n) h+=`<button class="btn full danger ghost" style="margin-top:10px" onclick="app.clearExerciseLogs('${id}')">この種目の記録をすべて削除（${n}件）</button>`;
+      h+=`<button class="btn full danger ghost" style="margin-top:10px" onclick="app.delExercise('${id}')">この種目を削除</button>`; }
     this.openSheet(h);
   },
   _grabEx(){ const e=this._editEx; if(!e) return;
@@ -1374,6 +1377,9 @@ const app = {
     else { e.id=uid(); S.exercises.push(e); }
     persist(); this.closeSheet(); this.render(this.tab); toast(id?"更新しました":"追加しました");
   },
+  clearExerciseLogs(id){ const ex=S.exercises.find(e=>e.id===id); const n=S.logs.filter(l=>l.exerciseId===id).length;
+    if(!confirm(`「${ex?ex.name:''}」の記録 ${n}件 をすべて削除します。元に戻せません。よろしいですか？`))return;
+    S.logs=S.logs.filter(l=>l.exerciseId!==id); persist(); this.closeSheet(); this.render(this.tab); toast(`${n}件の記録を削除しました`); },
   delExercise(id){ if(!confirm("種目と関連する記録は残りますが、種目一覧から削除します。よろしいですか？"))return;
     S.exercises=S.exercises.filter(e=>e.id!==id); persist(); this.closeSheet(); this.render(this.tab); toast("削除しました"); },
 
@@ -1465,7 +1471,8 @@ const app = {
       <div id="setList">`;
     r.sets.forEach((s,i)=>{ h+=this.setRowHtml(s,i); });
     h+=`</div>
-      <button class="btn full ghost" style="margin:4px 0 14px" onclick="app.addSet()">＋ セットを追加</button>
+      <button class="btn full ghost" style="margin:4px 0 4px" onclick="app.addSet()">＋ セットを追加</button>
+      <div class="xs muted" style="margin:0 2px 14px">セット番号をタップで <b style="color:var(--orange)">ネガ</b>／<b style="color:var(--blue)">補助</b> を切替</div>
       <label class="f">セッションメモ</label>
       <textarea class="field" id="recMemo" placeholder="調子・フォーム・次回への申し送り">${esc(r.memo)}</textarea>
       <button class="btn acc full" onclick="app.saveRecord()">記録する</button>`;
@@ -1500,8 +1507,9 @@ const app = {
     const wcell = bw
       ? `<div style="display:flex;align-items:center;justify-content:center;color:var(--muted2);font-size:12px">自重</div>`
       : `<input type="number" inputmode="decimal" placeholder="0" value="${s.weight}" oninput="app.editSet(${i},'weight',this.value)">`;
+    const typ=s.type||''; const tcol= typ==='neg'?'var(--orange)':typ==='assist'?'var(--blue)':''; const tmk= typ==='neg'?'ネ':typ==='assist'?'補':(i+1);
     return `<div class="setrow" data-i="${i}">
-      <div class="idx">${i+1}</div>
+      <div class="idx" onclick="app.cycleType(${i})" style="cursor:pointer${tcol?`;background:${tcol};color:#fff`:''}">${tmk}</div>
       ${wcell}
       <input type="number" inputmode="numeric" placeholder="0" value="${s.reps}" oninput="app.editSet(${i},'reps',this.value)">
       <input type="number" inputmode="decimal" placeholder="-" value="${s.rpe}" oninput="app.editSet(${i},'rpe',this.value)">
@@ -1517,6 +1525,11 @@ const app = {
     r.sets.splice(i,1);
     const list=this.el("setList"); list.innerHTML=r.sets.map((s,j)=>this.setRowHtml(s,j)).join("");
     this.updateRMPreview(); },
+  cycleType(i){ const r=this._rec; if(!r||!r.sets[i])return;
+    this._grabRec();
+    const order=[undefined,'neg','assist'];
+    r.sets[i].type=order[(order.indexOf(r.sets[i].type||undefined)+1)%3];
+    this.el("setList").innerHTML=r.sets.map((s,j)=>this.setRowHtml(s,j)).join(""); },
   applySuggest(){ const r=this._rec; const sug=suggestNext(r.exId); if(!sug)return;
     r.sets[0].weight=dW(sug.weight,r.unit); r.sets[0].reps=sug.reps;
     this.el("setList").innerHTML=r.sets.map((s,j)=>this.setRowHtml(s,j)).join("");
@@ -1534,7 +1547,7 @@ const app = {
     if(!r.sets.length){ toast(bw?"回数を入力してください":"重量か回数を入力してください"); return; }
     const idx=S.logs.findIndex(l=>l.exerciseId===r.exId && l.date===r.date);
     const log={id:idx>=0?S.logs[idx].id:uid(),exerciseId:r.exId,date:r.date,time:r.time||null,unit:r.unit,bw:r.isBw||false,
-      sets:r.sets.map(s=>({weight: bw?0:Math.round(toKg(s.weight,r.unit)*1000)/1000,reps:+s.reps||0,rpe:s.rpe?+s.rpe:null})),memo:r.memo};
+      sets:r.sets.map(s=>({weight: bw?0:Math.round(toKg(s.weight,r.unit)*1000)/1000,reps:+s.reps||0,rpe:s.rpe?+s.rpe:null,...(s.type?{type:s.type}:{})})),memo:r.memo};
     // PR detection: best est1RM among OTHER logs of this exercise
     const prevBest=S.logs.reduce((b,l)=>{
       if(l.exerciseId!==r.exId || (idx>=0&&l.id===log.id)) return b;
@@ -1752,7 +1765,9 @@ const app = {
       ex:   find("exercise","種目","トレーニング名"),
       w:    find("weight","重量","kg (","(kg"),
       r:    find("reps","rep","回数"),
+      type: find("種別","type"),
     };
+    const mapType=v=>{ v=String(v||"").trim().toLowerCase(); if(v==="ネガ"||v==="neg"||v==="negative")return "neg"; if(v==="補助"||v==="assist"||v==="assisted")return "assist"; return undefined; };
     if(ci.date<0||ci.ex<0||ci.w<0||ci.r<0){
       alert("列を認識できませんでした。\nCSVの1行目（ヘッダー）に「日付・種目・重量・回数」に相当する列名が必要です。\n対応例: Date / Exercise Name / Weight / Reps（Strong・Hevy・FitNotes形式、または日本語ヘッダー）");
       return;
@@ -1772,8 +1787,9 @@ const app = {
       const w=parseFloat(row[ci.w]), r=parseInt(row[ci.r]);
       if(!ds || (isNaN(w)&&isNaN(r))){skipped++;continue;}
       const key=name+"|"+ds;
+      const styp = ci.type>=0 ? mapType(row[ci.type]) : undefined;
       (groups[key]=groups[key]||{name,date:ds,sets:[]}).sets.push({
-        weight:isNaN(w)?0:Math.round(toKgConv(w)*1000)/1000, reps:isNaN(r)?0:r, rpe:null});
+        weight:isNaN(w)?0:Math.round(toKgConv(w)*1000)/1000, reps:isNaN(r)?0:r, rpe:null, ...(styp?{type:styp}:{})});
     }
     const keys=Object.keys(groups);
     if(!keys.length){ toast("取り込める行がありませんでした"); return; }
