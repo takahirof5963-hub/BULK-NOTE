@@ -38,7 +38,7 @@
   html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
     font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Segoe UI",sans-serif;
     -webkit-font-smoothing:antialiased;}
-  body{padding-bottom:84px;max-width:560px;margin:0 auto;min-height:100vh;}
+  body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));max-width:560px;margin:0 auto;min-height:100vh;}
   .tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";}
   h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.02em;}
   button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
@@ -55,15 +55,16 @@
   .pagetitle{font-size:27px;margin-top:8px;line-height:1.1;}
 
   /* Tabs */
-  nav{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--navbg);
-    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-    border-top:1px solid var(--border);display:flex;max-width:560px;margin:0 auto;
-    padding:6px 4px calc(6px + env(safe-area-inset-bottom));}
+  nav{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;right:12px;margin:0 auto;z-index:40;
+    max-width:520px;background:var(--navbg);
+    backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+    border:1px solid var(--border);border-radius:24px;display:flex;
+    padding:7px 6px;box-shadow:0 10px 30px rgba(0,0,0,.4);}
   nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
     padding:6px 2px;color:var(--muted2);font-size:10px;font-weight:700;border-radius:10px;}
   nav button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:2;
     stroke-linecap:round;stroke-linejoin:round;}
-  nav button.on{color:var(--accent);}
+  nav button.on{color:var(--accent);background:rgba(128,128,128,.14);}
 
   main{padding:0 18px 24px;}
   .view{display:none;animation:fade .25s ease;}
@@ -74,7 +75,7 @@
   .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
     padding:14px;margin-bottom:12px;}
   .card.tap{transition:transform .08s;} .card.tap:active{transform:scale(.985);}
-  #timerMini{position:fixed;left:14px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:45;
+  #timerMini{position:fixed;left:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:45;
     display:flex;align-items:center;gap:6px;padding:9px 15px;border-radius:999px;cursor:pointer;
     background:var(--accent);color:var(--onacc);font-weight:800;font-size:14px;
     box-shadow:0 6px 20px rgba(0,0,0,.4);}
@@ -110,7 +111,7 @@
   .btn.ghost{background:transparent;}
   .btn.sm{padding:7px 11px;font-size:13px;}
   .btn.danger{color:var(--red);border-color:rgba(242,104,92,.35);}
-  .fab{position:fixed;right:18px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:35;
+  .fab{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:35;
     width:56px;height:56px;border-radius:18px;background:var(--accent);color:var(--onacc);
     box-shadow:0 8px 24px rgba(198,242,78,.3);display:flex;align-items:center;justify-content:center;}
   .fab svg{width:26px;height:26px;stroke:var(--onacc);stroke-width:2.6;fill:none;stroke-linecap:round;}
@@ -341,6 +342,8 @@ const CATS = {
   cardio:{label:"有酸素", short:"有", color:"#F2A33D", bg:"rgba(242,163,61,.16)"},
 };
 const PARTS = ["胸","背中","肩","腕","脚","腹","全身","その他"];
+const PARTC = {"胸":"#F2685C","背中":"#54A8F0","肩":"#F2A33D","腕":"#5BD68C","脚":"#A78BFA","腹":"#F2C94C","全身":"#2DD4BF","その他":"#9AA1B0"};
+function partColor(p){ return PARTC[p]||PARTC["その他"]; }
 const DOW = ["日","月","火","水","木","金","土"];
 const DOWKEY = ["su","mo","tu","we","th","fr","sa"];
 
@@ -423,8 +426,8 @@ const U = ()=>S.settings.unit;
 const LB = 0.45359237;
 function toKg(v,u){ v=parseFloat(v)||0; return u==="lb"? v*LB : v; }
 function fromKg(kg,u){ kg=+kg||0; return u==="lb"? kg/LB : kg; }
-function dW(kg,u){ return Math.round(fromKg(kg,u||U())*10)/10; }
-function fmtW(kg,u){ const v=dW(kg,u); return Number.isInteger(v)?String(v):v.toFixed(1); }
+function dW(kg,u){ return Math.round(fromKg(kg,u||U())*100)/100; }
+function fmtW(kg,u){ const v=dW(kg,u); return v.toFixed(2).replace(/\.?0+$/,''); }
 function dVol(kg,u){ return Math.round(fromKg(kg,u||U())); }
 function setDisp(l,s){ if(l&&l.bw) return (+s.weight>0?`+${fmtW(s.weight)}${U()}`:'自重'); return fmtW(s.weight); }
 function typeTag(s){ return s&&s.type==='neg'?` <span style="color:var(--orange);font-weight:700">ネガ</span>`:s&&s.type==='assist'?` <span style="color:var(--blue);font-weight:700">補助</span>`:''; }
@@ -639,7 +642,7 @@ const app = {
     }
 
     // off-schedule recording
-    h+=`<button class="btn full ghost" style="margin-top:2px" onclick="app.pickFreeRecord()">＋ 予定外の種目を記録</button>`;
+    h+=`<button class="btn acc full" style="margin-top:6px;padding:24px 16px;font-size:19px;border-radius:18px;line-height:1.3" onclick="app.pickFreeRecord()"><span style="font-size:24px;margin-right:6px">＋</span>予定外の種目を記録</button>`;
 
     // rest timer launcher
     h+=`<div class="sec-label">ツール</div>
@@ -672,11 +675,11 @@ const app = {
       const ll=lastLog(e.id);
       const since=ll?daysBetween(ll.date,todayStr()):null;
       const dayStr=e.days.map(d=>DOW[DOWKEY.indexOf(d)]).join("");
-      return `<div class="ex ${e.paused?'done':''}" onclick="app.editExercise('${e.id}')">
+      return `<div class="ex ${e.paused?'done':''}" onclick="app.editExercise('${e.id}')" style="border-left:6px solid ${partColor(e.part)}">
           <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
           <div class="grow">
             <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
-            <div class="meta">${e.part} ・ ${dayStr||"曜日未設定"} ・ ${'★'.repeat(e.priority||1)}
+            <div class="meta"><span style="color:${partColor(e.part)};font-weight:800">${e.part}</span> ・ ${dayStr||"曜日未設定"} ・ ${'★'.repeat(e.priority||1)}
               ${since!==null?` ・ ${since}日前`:''}</div>
           </div>
           <svg width="20" height="20" viewBox="0 0 24 24" style="stroke:var(--muted2);fill:none;stroke-width:2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
@@ -688,7 +691,7 @@ const app = {
       PARTS.forEach(p=>{
         const list=groups[p]; if(!list||!list.length) return;
         list.sort(sortFn);
-        h+=`<div class="sec-label">${p}</div>`;
+        h+=`<div class="sec-label" style="color:${partColor(p)};display:flex;align-items:center;gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:${partColor(p)};display:inline-block"></span>${p}</div>`;
         list.forEach(e=>{ h+=row(e, CATS[e.cat]); });
       });
     }else{
@@ -886,7 +889,7 @@ const app = {
       const col = v.sets===0?'var(--muted2)' : v.sets<tgt*0.7?'var(--orange)' : v.sets>tgt*1.4?'var(--red)':'var(--accent)';
       h+=`<div style="margin-bottom:13px">
         <div class="between" style="margin-bottom:5px">
-          <div class="b small">${p}</div>
+          <div class="b small" style="display:flex;align-items:center;gap:6px"><span style="width:9px;height:9px;border-radius:50%;background:${partColor(p)};display:inline-block"></span><span style="color:${partColor(p)}">${p}</span></div>
           <div class="small tnum muted">${v.sets} / ${tgt} set</div>
         </div>
         <div style="height:9px;background:var(--surface2);border-radius:99px;overflow:hidden">
@@ -905,8 +908,8 @@ const app = {
       if(!lastByPart[p]) return;
       const d=daysBetween(lastByPart[p],todayStr());
       const ready=d>=2;
-      h+=`<div class="card" style="padding:12px 14px"><div class="between">
-        <div class="b">${p}</div>
+      h+=`<div class="card" style="padding:12px 14px;border-left:6px solid ${partColor(p)}"><div class="between">
+        <div class="b" style="color:${partColor(p)}">${p}</div>
         <div class="row" style="gap:8px">
           <span class="small tnum muted">${d}日前</span>
           <span class="pill ${ready?'acc':'orange'}">${ready?'回復済':'回復中'}</span>
@@ -1271,6 +1274,12 @@ const app = {
         <button class="${s.unit==='lb'?'on':''}" onclick="app.setUnit('lb')">lb</button>
       </div>
       <div class="xs muted" style="margin:-4px 2px 8px">グラフや一覧の表示単位。記録は内部でkg換算して保存するので、切り替えても過去データはズレません。入力時の単位は記録画面で個別に選べます。</div>
+      <div class="sec-label">休憩タイマー</div>
+      <div class="seg">
+        <button class="${s.autoRest!==false?'on':''}" onclick="app.setAutoRest(true)">記録後に自動スタート</button>
+        <button class="${s.autoRest===false?'on':''}" onclick="app.setAutoRest(false)">自動スタートしない</button>
+      </div>
+      <div class="xs muted" style="margin:-4px 2px 8px">自動スタートでも全画面は開かず、左下のミニ表示だけ出ます。タップで詳細が開きます。</div>
 
       <div class="sec-label">プロフィール（栄養計算用）</div>
       <div class="card">
@@ -1311,12 +1320,13 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.3 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.7 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
   setProf(k,v){ S.settings[k]=v; persist(); this.renderSettings(); },
   setUnit(u){ S.settings.unit=u; persist(); this.render(this.tab); toast("単位を"+u+"に変更"); },
+  setAutoRest(v){ S.settings.autoRest=v; persist(); this.renderSettings(); toast(v?"記録後にタイマー自動スタート":"自動スタートOFF"); },
   setHeight(v){ S.settings.height=+v||170; persist(); },
   setRest(t){ S.settings.rest=t; persist(); this.renderSettings(); },
 
@@ -1539,7 +1549,7 @@ const app = {
     if(r.isBw && r.bwMode==='bw'){ const reps=r.sets.reduce((s,x)=>s+(+x.reps||0),0);
       el.innerHTML=`自重 ・ 合計 <b style="color:var(--accent)">${reps}</b> レップ`; return; }
     let best=0,vol=0; r.sets.forEach(s=>{ best=Math.max(best,est1RM(+s.weight,+s.reps)); vol+=(+s.weight||0)*(+s.reps||0); });
-    el.innerHTML=`推定1RM <b style="color:var(--accent)">${Math.round(best*10)/10}${r.unit}</b> ・ 挙上量 ${Math.round(vol)}${r.unit}`; },
+    el.innerHTML=`推定1RM <b style="color:var(--accent)">${Math.round(best*100)/100}${r.unit}</b> ・ 挙上量 ${Math.round(vol*100)/100}${r.unit}`; },
   saveRecord(){ const r=this._rec;
     this._grabRec();
     const bw = r.isBw && r.bwMode==='bw';
@@ -1557,13 +1567,37 @@ const app = {
     if(idx>=0) S.logs[idx]=log; else S.logs.push(log);
     persist(); this.closeSheet();
     toast(log.pr?`🏆 PR更新！ 推定1RM ${fmtW(top.e)}${U()}`:"記録しました 💪");
-    // offer rest timer
     if(this.tab==="today") this.renderToday(); else this.render(this.tab);
-    setTimeout(()=>this.timerSheet(),350);
+    if(S.settings.autoRest!==false) this.startRestTimer(); // 休憩タイマーを裏で開始（ミニ表示のみ）
   },
 
   // ---- interval timer ----
-  _timer:null,_tleft:0,_tbase:0,_tEnd:null,_presetEdit:false,_timerUIopen:false,_miniT:null,
+  _timer:null,_tleft:0,_tbase:0,_tEnd:null,_presetEdit:false,_timerUIopen:false,_miniT:null,_beepNodes:[],
+  scheduleBeep(delaySec){
+    this.cancelBeep();
+    try{
+      _ac=_ac||new (window.AudioContext||window.webkitAudioContext)();
+      if(_ac.state==="suspended") _ac.resume();
+      const t0=_ac.currentTime+Math.max(0,delaySec);
+      [0,0.18,0.36].forEach(d=>{
+        const o=_ac.createOscillator(),g=_ac.createGain();
+        o.connect(g); g.connect(_ac.destination); o.frequency.value=880; o.type="sine";
+        g.gain.setValueAtTime(0.0001,t0+d);
+        g.gain.exponentialRampToValueAtTime(0.3,t0+d+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001,t0+d+0.15);
+        o.start(t0+d); o.stop(t0+d+0.16); this._beepNodes.push(o);
+      });
+    }catch(e){}
+  },
+  cancelBeep(){ (this._beepNodes||[]).forEach(o=>{try{o.stop();o.disconnect();}catch(e){}}); this._beepNodes=[]; },
+  startRestTimer(){
+    this._tleft=S.settings.rest; this._tbase=S.settings.rest;
+    if(this._timer) clearInterval(this._timer);
+    this._tEnd=Date.now()+this._tleft*1000;
+    this.scheduleBeep(this._tleft);
+    this._timer=setInterval(()=>this.tickTimer(),250);
+    this.updateMini();
+  },
   updateMini(finished){
     const m=this.el("timerMini"); if(!m)return;
     const t=this.el("timerMiniT");
@@ -1619,10 +1653,11 @@ const app = {
     S.settings.presets=p; persist(); toast(fmtSec(this._tbase)+" を登録"); } this.drawTimer(); },
   delPreset(t){ S.settings.presets=(S.settings.presets||[]).filter(x=>x!==t); persist(); this.drawTimer(); },
   toggleTimer(){
-    if(this._timer){ clearInterval(this._timer); this._timer=null; this._tEnd=null;
+    if(this._timer){ clearInterval(this._timer); this._timer=null; this._tEnd=null; this.cancelBeep();
       if(this.el("tStart"))this.el("tStart").textContent="再開"; this.updateMini(); return; }
     if(this._tleft<=0){ this._tleft=this._tbase; }
-    this._tEnd=Date.now()+this._tleft*1000;              // absolute target time (survives throttling)
+    this._tEnd=Date.now()+this._tleft*1000;
+    this.scheduleBeep(this._tleft);
     if(this.el("tStart"))this.el("tStart").textContent="一時停止"; if(this.el("tDisp"))this.el("tDisp").style.color="";
     this.updateMini();
     this._timer=setInterval(()=>this.tickTimer(),250);
@@ -1634,14 +1669,14 @@ const app = {
       clearInterval(this._timer); this._timer=null; this._tEnd=null; this._tleft=0;
       if(this.el("tDisp")){ this.el("tDisp").textContent=fmtSec(0); this.el("tDisp").style.color="var(--accent)"; }
       if(this.el("tStart"))this.el("tStart").textContent="スタート";
-      beep(); if(navigator.vibrate)navigator.vibrate([200,100,200]);
+      if(navigator.vibrate)navigator.vibrate([200,100,200]);
       this.updateMini(true); toast("インターバル終了！");
       return;
     }
     if(this.el("tDisp")) this.el("tDisp").textContent=fmtSec(this._tleft);
     this.updateMini();
   },
-  resetTimer(){ if(this._timer){clearInterval(this._timer);this._timer=null;}
+  resetTimer(){ if(this._timer){clearInterval(this._timer);this._timer=null;} this.cancelBeep();
     this._tleft=this._tbase; if(this.el("tDisp")){this.el("tDisp").textContent=fmtSec(this._tleft);this.el("tDisp").style.color="";}
     if(this.el("tStart"))this.el("tStart").textContent="スタート"; this.updateMini(); },
 

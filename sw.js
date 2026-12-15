@@ -1,5 +1,5 @@
 // BULK NOTE service worker — network-first with offline fallback
-const CACHE = "bulknote-v1.3";
+const CACHE = "bulknote-v1.7";
 const CORE = [
   "./",
   "./index.html",
