@@ -644,6 +644,9 @@ const app = {
     // off-schedule recording
     h+=`<button class="btn acc full" style="margin-top:6px;padding:24px 16px;font-size:19px;border-radius:18px;line-height:1.3" onclick="app.pickFreeRecord()"><span style="font-size:24px;margin-right:6px">＋</span>予定外の種目を記録</button>`;
 
+    // calendar shortcut
+    h+=`<button class="btn full" style="margin-top:12px;padding:16px;font-size:15px" onclick="app.calSheet()"><span style="font-size:18px;margin-right:7px">📅</span>カレンダーを見る</button>`;
+
     // rest timer launcher
     h+=`<div class="sec-label">ツール</div>
       <div class="row" style="gap:8px">
@@ -719,7 +722,7 @@ const app = {
       <button class="${this._statMode==='ex'?'on':''}" onclick="app._statMode='ex';app.renderStats()">種目分析</button>
       <button class="${this._statMode==='cal'?'on':''}" onclick="app._statMode='cal';app.renderStats()">カレンダー</button>
     </div>`;
-    if(this._statMode==='cal'){ h+=this.calHtml(); this.el("v-stats").innerHTML=h; return; }
+    if(this._statMode==='cal'){ this._calInSheet=false; h+=this.calHtml(); this.el("v-stats").innerHTML=h; return; }
 
     const withLogs=S.exercises.filter(e=>exLogs(e.id).length);
     if(!withLogs.length){
@@ -727,18 +730,7 @@ const app = {
         <div class="t">まだデータがありません</div><div class="small">記録すると種目ごとの推移グラフが出ます</div></div>`;
       this.el("v-stats").innerHTML=h; return;
     }
-    // overall archive
-    const totalSessions=new Set(S.logs.map(l=>l.date)).size;
-    const totalVol=S.logs.reduce((s,l)=>s+logVolume(l),0);
-    const totalSets=S.logs.reduce((s,l)=>s+l.sets.length,0);
-    h+=`<div class="sec-label">アーカイブ（全期間）</div>
-      <div class="statgrid">
-        <div class="stat"><div class="n tnum">${totalSessions}</div><div class="l">トレ日数</div></div>
-        <div class="stat"><div class="n tnum">${totalSets}</div><div class="l">総セット数</div></div>
-        <div class="stat"><div class="n tnum">${dVol(totalVol).toLocaleString()}</div><div class="l">総挙上量 ${U()}</div></div>
-        <div class="stat"><div class="n tnum">${S.logs.length}</div><div class="l">記録回数</div></div>
-      </div>`;
-
+    // per-exercise (PR / 最大重量 を上部に優先表示)
     const cur=this._statEx||withLogs[0].id;
     this._statEx=cur;
     h+=`<div class="sec-label">種目を選択</div>
@@ -746,6 +738,17 @@ const app = {
         ${withLogs.map(e=>`<option value="${e.id}" ${e.id===cur?'selected':''}>${esc(e.name)}</option>`).join("")}
       </select>`;
     h+=`<div id="chartArea"></div>`;
+    // overall archive (下部に移動)
+    const totalSessions=new Set(S.logs.map(l=>l.date)).size;
+    const totalVol=S.logs.reduce((s,l)=>s+logVolume(l),0);
+    const totalSets=S.logs.reduce((s,l)=>s+l.sets.length,0);
+    h+=`<div class="sec-label" style="margin-top:22px">アーカイブ（全期間）</div>
+      <div class="statgrid">
+        <div class="stat"><div class="n tnum">${totalSessions}</div><div class="l">トレ日数</div></div>
+        <div class="stat"><div class="n tnum">${totalSets}</div><div class="l">総セット数</div></div>
+        <div class="stat"><div class="n tnum">${dVol(totalVol).toLocaleString()}</div><div class="l">総挙上量 ${U()}</div></div>
+        <div class="stat"><div class="n tnum">${S.logs.length}</div><div class="l">記録回数</div></div>
+      </div>`;
     this.el("v-stats").innerHTML=h;
     this.renderExChart(cur);
   },
@@ -787,7 +790,10 @@ const app = {
     return h;
   },
   calShift(d){ let [y,m]=this._calYm; m+=d; if(m<0){m=11;y--;} if(m>11){m=0;y++;}
-    this._calYm=[y,m]; this.renderStats(); },
+    this._calYm=[y,m];
+    if(this._calInSheet && this.el("sheet").classList.contains("on")) this.openSheet(`<h2>カレンダー</h2>`+this.calHtml());
+    else this.renderStats(); },
+  calSheet(){ this._calInSheet=true; this.openSheet(`<h2>カレンダー</h2>`+this.calHtml()); },
   daySheet(ds){
     const logs=S.logs.filter(l=>l.date===ds);
     const body=S.body.find(b=>b.date===ds);
@@ -1320,7 +1326,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.7 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.9 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
