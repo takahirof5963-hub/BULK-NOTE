@@ -396,6 +396,13 @@ function persist(){ save("il_ex",S.exercises); save("il_logs",S.logs); save("il_
   if(!s.customParts) s.customParts=[];
   if(!s.warmup) s.warmup={bar:20,barReps:10,steps:[{p:40,r:8},{p:60,r:5},{p:80,r:3},{p:90,r:1}]};
   if(!s.presets) s.presets=[60,90,120,180];
+  // 削除済み種目の孤立した記録を掃除（旧バージョンは記録を残していた）
+  if(S.exercises&&S.exercises.length){
+    const exIds=new Set(S.exercises.map(e=>e.id));
+    const before=S.logs.length;
+    S.logs=S.logs.filter(l=>exIds.has(l.exerciseId));
+    if(S.logs.length!==before) save("il_logs",S.logs);
+  }
   if(!S.routines || !S.routines.length){
     S.routines=[
       {id:uid(),name:"PPL（押す/引く/脚）",desc:"週6分割",blocks:["Push 胸肩腕","Pull 背中腕","Legs 脚"]},
@@ -655,7 +662,7 @@ const app = {
     }
 
     // off-schedule recording
-    h+=`<button class="btn acc full" style="margin-top:6px;padding:24px 16px;font-size:19px;border-radius:18px;line-height:1.3" onclick="app.pickFreeRecord()"><span style="font-size:24px;margin-right:6px">＋</span>予定外の種目を記録</button>`;
+    h+=`<button class="btn acc full" style="margin-top:6px;padding:24px 16px;font-size:19px;border-radius:18px;line-height:1.3" onclick="app.pickFreeRecord()"><span style="font-size:24px;margin-right:6px">＋</span>トレーニングを記録</button>`;
 
     // calendar (inline — 最初から表示)
     this._calInSheet=false;
@@ -845,6 +852,8 @@ const app = {
         ${dMeals.count?`<div class="small tnum" style="margin-top:4px">${Math.round(dMeals.kcal).toLocaleString()}kcal ・ <b style="color:var(--blue)">C ${Math.round(dMeals.c)}g</b> ・ P ${Math.round(dMeals.p)}g ・ F ${Math.round(dMeals.f)}g</div>`:''}
       </div>`;
     }
+    h+=`<button class="btn acc full" style="margin-top:14px" onclick="app.pickFreeRecord('${ds}')"><span style="font-size:18px;margin-right:5px">＋</span>この日にトレーニングを記録</button>`;
+    if(logs.length) h+=`<div class="xs muted" style="text-align:center;margin-top:8px">記録カードをタップすると編集できます</div>`;
     this.openSheet(h);
   },
 
@@ -1404,7 +1413,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.2 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.3 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1474,21 +1483,28 @@ const app = {
   clearExerciseLogs(id){ const ex=S.exercises.find(e=>e.id===id); const n=S.logs.filter(l=>l.exerciseId===id).length;
     if(!confirm(`「${ex?ex.name:''}」の記録 ${n}件 をすべて削除します。元に戻せません。よろしいですか？`))return;
     S.logs=S.logs.filter(l=>l.exerciseId!==id); persist(); this.closeSheet(); this.render(this.tab); toast(`${n}件の記録を削除しました`); },
-  delExercise(id){ if(!confirm("種目と関連する記録は残りますが、種目一覧から削除します。よろしいですか？"))return;
-    S.exercises=S.exercises.filter(e=>e.id!==id); persist(); this.closeSheet(); this.render(this.tab); toast("削除しました"); },
+  delExercise(id){
+    const n=S.logs.filter(l=>l.exerciseId===id).length;
+    if(!confirm(n?`この種目と記録 ${n}件 をすべて削除します。元に戻せません。よろしいですか？`:"この種目を削除します。よろしいですか？"))return;
+    S.exercises=S.exercises.filter(e=>e.id!==id);
+    S.logs=S.logs.filter(l=>l.exerciseId!==id);
+    persist(); this.closeSheet(); this.render(this.tab); toast("削除しました"); },
 
   // ---- off-schedule picker ----
-  pickFreeRecord(){
+  pickFreeRecord(dateArg){
+    const date=dateArg||todayStr();
+    const isToday=date===todayStr();
     const tk=dowKey();
     const all=S.exercises.slice();
     if(!all.length){ toast("先に「種目」タブで種目を登録してください"); return; }
+    const dd=new Date(date+"T00:00");
     let h=`<h2>種目を選んで記録</h2>
-      <div class="xs muted" style="margin:-6px 0 12px">曜日の設定に関係なく、どの種目でも記録できます</div>`;
+      <div class="xs muted" style="margin:-6px 0 12px">${isToday?'曜日の設定に関係なく、どの種目でも記録できます':`<b style="color:var(--accent)">${dd.getMonth()+1}/${dd.getDate()} (${DOW[dd.getDay()]})</b> の記録として追加します`}</div>`;
     const rowHtml=(e)=>{
       const c=CATS[e.cat];
       const ll=lastLog(e.id);
       const since=ll?daysBetween(ll.date,todayStr()):null;
-      return `<div class="ex ${e.paused?'done':''}" onclick="app.recordSheet('${e.id}')">
+      return `<div class="ex ${e.paused?'done':''}" onclick="app.recordSheet('${e.id}','${date}')">
         <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
         <div class="grow">
           <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
