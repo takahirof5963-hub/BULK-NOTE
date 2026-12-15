@@ -450,12 +450,12 @@ function lastLog(exId){ return exLogs(exId)[0]||null; }
 function logVolume(log){ return log.sets.reduce((s,x)=>s+(+x.weight||0)*(+x.reps||0),0); }
 function logTopSet(log){ let best=null; log.sets.forEach(x=>{ const e=est1RM(+x.weight,+x.reps); if(!best||e>best.e) best={w:+x.weight,r:+x.reps,e}; }); return best; }
 // ---------- PR helpers ----------
-function exPRInfo(exId){ // best est1RM ever + date, and best raw weight
-  let best=0,date=null,maxW=0;
+function exPRInfo(exId){ // best est1RM ever + date, and best raw weight + date
+  let best=0,date=null,maxW=0,maxWDate=null;
   exLogs(exId).forEach(l=>{ const t=logTopSet(l);
     if(t&&t.e>best){best=t.e;date=l.date;}
-    l.sets.forEach(s=>{ if(+s.weight>maxW) maxW=+s.weight; }); });
-  return best?{e:best,date,maxW}:null;
+    l.sets.forEach(s=>{ if(+s.weight>maxW){maxW=+s.weight;maxWDate=l.date;} }); });
+  return best?{e:best,date,maxW,maxWDate}:null;
 }
 function exTotals(exId){ const logs=exLogs(exId);
   return {vol:logs.reduce((s,l)=>s+logVolume(l),0), count:logs.length,
@@ -862,21 +862,30 @@ const app = {
     const pts=logs.map(l=>({x:l.date,y:md.val(l)}));
     const best=Math.max(...pts.map(p=>p.y),0);
     const cur=pts.length?pts[pts.length-1].y:0;
-    // per-exercise totals & PR badges
-    const pr=exPRInfo(exId), tot=exTotals(exId);
+    // per-exercise PR (best) & latest session
+    const pr=exPRInfo(exId);
+    const recent = logs.length ? logs[logs.length-1] : null;
+    const rTop = recent ? logTopSet(recent) : null;
+    const rMaxW = recent ? Math.max(...recent.sets.map(s=>+s.weight||0),0) : 0;
     const marks = metric==="1rm" ? prIndices(logs) : [];
-    let h=`<div class="card" style="padding:16px 18px;border-color:rgba(242,201,76,.5);background:rgba(242,201,76,.09);margin-bottom:12px">
-        <div class="xs bb" style="color:#D9A93A;margin-bottom:5px">🏆 自己ベスト（PR・推定1RM）</div>
-        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
-          <div class="tnum" style="font-size:38px;font-weight:800;letter-spacing:-.02em;color:#F2C94C;line-height:1">${pr?fmtW(pr.e):'—'}<span style="font-size:17px;font-weight:700"> ${U()}</span></div>
-          ${pr?`<div class="small muted tnum">${fmtDate(pr.date)} 達成</div>`:''}
-        </div>
-      </div>
+    const dOf=(d)=>d?`<span style="opacity:.7;font-weight:600"> ・${fmtDate(d)}</span>`:'';
+    let h=`<div class="sec-label" style="margin-top:2px;color:#D9A93A">🏆 自己ベスト（PR）</div>
       <div class="statgrid" style="margin-bottom:14px">
-        <div class="stat"><div class="n tnum" style="color:var(--blue)">${pr?fmtW(pr.maxW):'—'}<span class="muted" style="font-size:13px"> ${U()}</span></div><div class="l">最大重量</div></div>
-        <div class="stat"><div class="n tnum">${dVol(tot.vol).toLocaleString()}<span class="muted" style="font-size:13px"> ${U()}</span></div><div class="l">総挙上量</div></div>
-        <div class="stat"><div class="n tnum">${tot.count}</div><div class="l">記録回数</div></div>
-        <div class="stat"><div class="n tnum">${tot.sets}</div><div class="l">総セット数</div></div>
+        <div class="stat" style="border-color:rgba(242,201,76,.5);background:rgba(242,201,76,.1)">
+          <div class="n tnum" style="color:#F2C94C">${pr?fmtW(pr.e):'—'}<span style="font-size:13px"> ${U()}</span></div>
+          <div class="l">PR（推定1RM）${pr?dOf(pr.date):''}</div></div>
+        <div class="stat" style="border-color:rgba(242,201,76,.5);background:rgba(242,201,76,.1)">
+          <div class="n tnum" style="color:#F2C94C">${pr?fmtW(pr.maxW):'—'}<span style="font-size:13px"> ${U()}</span></div>
+          <div class="l">最大挙上重量${pr?dOf(pr.maxWDate):''}</div></div>
+      </div>
+      <div class="sec-label">直近</div>
+      <div class="statgrid" style="margin-bottom:14px">
+        <div class="stat">
+          <div class="n tnum">${rTop?fmtW(rTop.e):'—'}<span class="muted" style="font-size:13px"> ${U()}</span></div>
+          <div class="l">推定1RM${recent?dOf(recent.date):''}</div></div>
+        <div class="stat">
+          <div class="n tnum">${recent?fmtW(rMaxW):'—'}<span class="muted" style="font-size:13px"> ${U()}</span></div>
+          <div class="l">最大挙上重量${recent?dOf(recent.date):''}</div></div>
       </div>
       <div class="seg">
         ${Object.keys(metricDef).map(k=>`<button class="${k===metric?'on':''}" onclick="app._metric='${k}';app.renderExChart('${exId}')">${metricDef[k].label}</button>`).join("")}
@@ -1395,7 +1404,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.1 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.2 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
