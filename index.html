@@ -343,7 +343,18 @@ const CATS = {
 };
 const PARTS = ["胸","背中","肩","腕","脚","腹","全身","その他"];
 const PARTC = {"胸":"#F2685C","背中":"#54A8F0","肩":"#F2A33D","腕":"#5BD68C","脚":"#A78BFA","腹":"#F2C94C","全身":"#2DD4BF","その他":"#9AA1B0"};
-function partColor(p){ return PARTC[p]||PARTC["その他"]; }
+const AUTOPAL = ["#F2685C","#54A8F0","#F2A33D","#5BD68C","#A78BFA","#F2C94C","#2DD4BF","#EC6FB0","#7E8CE0","#E8795A","#48C78E","#D9A93A"];
+// ユーザーが使う全部位（固定 + マイ・ルーティンで追加したカスタム部位）
+function allParts(){
+  const cust=(S.settings&&S.settings.customParts||[]).filter(p=>p&&!PARTS.includes(p));
+  return PARTS.slice(0,7).concat(cust, "その他");
+}
+function partColor(p){
+  const o=S.settings&&S.settings.partColors; if(o&&o[p]) return o[p];
+  if(PARTC[p]) return PARTC[p];
+  let h=0; for(const ch of (p||"")) h=(h*31+ch.charCodeAt(0))>>>0;
+  return AUTOPAL[h%AUTOPAL.length];
+}
 const DOW = ["日","月","火","水","木","金","土"];
 const DOWKEY = ["su","mo","tu","we","th","fr","sa"];
 
@@ -381,6 +392,8 @@ function persist(){ save("il_ex",S.exercises); save("il_logs",S.logs); save("il_
 (function migrate(){
   const s=S.settings;
   if(!s.volTarget) s.volTarget={胸:12,背中:14,肩:12,腕:8,脚:14,腹:10,全身:10,その他:8};
+  if(!s.partColors) s.partColors={};
+  if(!s.customParts) s.customParts=[];
   if(!s.warmup) s.warmup={bar:20,barReps:10,steps:[{p:40,r:8},{p:60,r:5},{p:80,r:3},{p:90,r:1}]};
   if(!s.presets) s.presets=[60,90,120,180];
   if(!S.routines || !S.routines.length){
@@ -479,7 +492,7 @@ function suggestNext(exId){
 // ---------- weekly volume (sets per part, last 7d) ----------
 function weeklyVolume(){
   const cut=todayStr(); const out={};
-  PARTS.forEach(p=>out[p]={sets:0,vol:0});
+  allParts().forEach(p=>out[p]={sets:0,vol:0});
   S.logs.forEach(l=>{
     if(daysBetween(l.date,cut)>=7) return;
     const ex=S.exercises.find(e=>e.id===l.exerciseId); if(!ex) return;
@@ -644,8 +657,9 @@ const app = {
     // off-schedule recording
     h+=`<button class="btn acc full" style="margin-top:6px;padding:24px 16px;font-size:19px;border-radius:18px;line-height:1.3" onclick="app.pickFreeRecord()"><span style="font-size:24px;margin-right:6px">＋</span>予定外の種目を記録</button>`;
 
-    // calendar shortcut
-    h+=`<button class="btn full" style="margin-top:12px;padding:16px;font-size:15px" onclick="app.calSheet()"><span style="font-size:18px;margin-right:7px">📅</span>カレンダーを見る</button>`;
+    // calendar (inline — 最初から表示)
+    this._calInSheet=false;
+    h+=`<div class="sec-label" style="margin-top:20px">カレンダー</div>`+this.calHtml();
 
     // rest timer launcher
     h+=`<div class="sec-label">ツール</div>
@@ -690,8 +704,8 @@ const app = {
     };
     if(byPart){
       const groups={};
-      S.exercises.forEach(e=>{ const p=PARTS.includes(e.part)?e.part:"その他"; (groups[p]=groups[p]||[]).push(e); });
-      PARTS.forEach(p=>{
+      S.exercises.forEach(e=>{ const p=allParts().includes(e.part)?e.part:"その他"; (groups[p]=groups[p]||[]).push(e); });
+      allParts().forEach(p=>{
         const list=groups[p]; if(!list||!list.length) return;
         list.sort(sortFn);
         h+=`<div class="sec-label" style="color:${partColor(p)};display:flex;align-items:center;gap:7px"><span style="width:10px;height:10px;border-radius:50%;background:${partColor(p)};display:inline-block"></span>${p}</div>`;
@@ -759,7 +773,8 @@ const app = {
     const [y,m]=this._calYm;
     const first=new Date(y,m,1), off=first.getDay(), dim=new Date(y,m+1,0).getDate();
     // maps: workout logs & body records per date
-    const wByDate={},bByDate={};
+    const wByDate={},bByDate={},exPartMap={};
+    S.exercises.forEach(e=>exPartMap[e.id]=e.part||'その他');
     S.logs.forEach(l=>{ (wByDate[l.date]=wByDate[l.date]||[]).push(l); });
     S.body.forEach(b=>{ bByDate[b.date]=true; });
     const tstr=todayStr();
@@ -776,15 +791,20 @@ const app = {
       const ds=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
       const logs=wByDate[ds]||[]; const hasB=!!bByDate[ds];
       const cls=["day"]; if(ds===tstr)cls.push("today"); if(logs.length)cls.push("has");
-      const nd=Math.min(3,logs.length);
+      const parts=[...new Set(logs.map(l=>exPartMap[l.exerciseId]||'その他'))];
       let dots="";
-      for(let k=0;k<nd;k++) dots+=`<i></i>`;
+      parts.slice(0,4).forEach(p=>dots+=`<i style="background:${partColor(p)}"></i>`);
       if(hasB) dots+=`<i class="b"></i>`;
       h+=`<div class="${cls.join(' ')}" onclick="app.daySheet('${ds}')">${d}<span class="dots">${dots}</span></div>`;
     }
+    const mk=`${y}-${String(m+1).padStart(2,'0')}`;
+    const ord=allParts();
+    const monthParts=[...new Set(Object.keys(wByDate).filter(d=>d.startsWith(mk))
+      .flatMap(d=>wByDate[d].map(l=>exPartMap[l.exerciseId]||'その他')))]
+      .sort((a,b)=>ord.indexOf(a)-ord.indexOf(b));
     h+=`</div>
-      <div class="row" style="gap:12px;margin-top:12px">
-        <span class="xs" style="color:var(--muted)"><span class="dot" style="background:var(--accent);width:6px;height:6px"></span> トレ記録</span>
+      <div class="row" style="gap:9px 12px;margin-top:12px;flex-wrap:wrap">
+        ${monthParts.map(p=>`<span class="xs" style="color:var(--muted)"><span class="dot" style="background:${partColor(p)};width:6px;height:6px"></span> ${esc(p)}</span>`).join("")}
         <span class="xs" style="color:var(--muted)"><span class="dot" style="background:var(--blue);width:6px;height:6px"></span> 体組成</span>
       </div></div>`;
     return h;
@@ -792,7 +812,7 @@ const app = {
   calShift(d){ let [y,m]=this._calYm; m+=d; if(m<0){m=11;y--;} if(m>11){m=0;y++;}
     this._calYm=[y,m];
     if(this._calInSheet && this.el("sheet").classList.contains("on")) this.openSheet(`<h2>カレンダー</h2>`+this.calHtml());
-    else this.renderStats(); },
+    else this.render(this.tab); },
   calSheet(){ this._calInSheet=true; this.openSheet(`<h2>カレンダー</h2>`+this.calHtml()); },
   daySheet(ds){
     const logs=S.logs.filter(l=>l.date===ds);
@@ -845,11 +865,18 @@ const app = {
     // per-exercise totals & PR badges
     const pr=exPRInfo(exId), tot=exTotals(exId);
     const marks = metric==="1rm" ? prIndices(logs) : [];
-    let h=`<div class="row" style="gap:7px;flex-wrap:wrap;margin-bottom:12px">
-        ${pr?`<span class="pr">🏆 PR ${fmtW(pr.e)}${U()} <span style="opacity:.75">(${fmtDate(pr.date)})</span></span>`:''}
-        ${pr?`<span class="pill blue">最大 ${fmtW(pr.maxW)}${U()}</span>`:''}
-        <span class="pill tnum">総量 ${dVol(tot.vol).toLocaleString()}${U()}</span>
-        <span class="pill tnum">${tot.count}回 / ${tot.sets}set</span>
+    let h=`<div class="card" style="padding:16px 18px;border-color:rgba(242,201,76,.5);background:rgba(242,201,76,.09);margin-bottom:12px">
+        <div class="xs bb" style="color:#D9A93A;margin-bottom:5px">🏆 自己ベスト（PR・推定1RM）</div>
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+          <div class="tnum" style="font-size:38px;font-weight:800;letter-spacing:-.02em;color:#F2C94C;line-height:1">${pr?fmtW(pr.e):'—'}<span style="font-size:17px;font-weight:700"> ${U()}</span></div>
+          ${pr?`<div class="small muted tnum">${fmtDate(pr.date)} 達成</div>`:''}
+        </div>
+      </div>
+      <div class="statgrid" style="margin-bottom:14px">
+        <div class="stat"><div class="n tnum" style="color:var(--blue)">${pr?fmtW(pr.maxW):'—'}<span class="muted" style="font-size:13px"> ${U()}</span></div><div class="l">最大重量</div></div>
+        <div class="stat"><div class="n tnum">${dVol(tot.vol).toLocaleString()}<span class="muted" style="font-size:13px"> ${U()}</span></div><div class="l">総挙上量</div></div>
+        <div class="stat"><div class="n tnum">${tot.count}</div><div class="l">記録回数</div></div>
+        <div class="stat"><div class="n tnum">${tot.sets}</div><div class="l">総セット数</div></div>
       </div>
       <div class="seg">
         ${Object.keys(metricDef).map(k=>`<button class="${k===metric?'on':''}" onclick="app._metric='${k}';app.renderExChart('${exId}')">${metricDef[k].label}</button>`).join("")}
@@ -889,7 +916,7 @@ const app = {
         <div class="bb">直近7日のセット数</div>
         <button class="btn sm ghost" onclick="app.volTargetSheet()">目標を編集</button></div>
       <div class="xs" style="margin-bottom:12px;color:var(--muted)">部位ごとの週間ボリューム（セット数）を目標と比較。目標は編集できます。</div>`;
-    PARTS.filter(p=>p!=="その他"||wv[p].sets>0).forEach(p=>{
+    allParts().filter(p=>p!=="その他"||wv[p].sets>0).forEach(p=>{
       const v=wv[p]; const tgt=volTarget(p);
       const pct=Math.min(100,Math.round(v.sets/tgt*100));
       const col = v.sets===0?'var(--muted2)' : v.sets<tgt*0.7?'var(--orange)' : v.sets>tgt*1.4?'var(--red)':'var(--accent)';
@@ -910,7 +937,7 @@ const app = {
     const lastByPart={};
     S.logs.forEach(l=>{ const ex=S.exercises.find(e=>e.id===l.exerciseId); if(!ex)return;
       const p=ex.part||"その他"; if(!lastByPart[p]||l.date>lastByPart[p]) lastByPart[p]=l.date; });
-    PARTS.forEach(p=>{
+    allParts().forEach(p=>{
       if(!lastByPart[p]) return;
       const d=daysBetween(lastByPart[p],todayStr());
       const ready=d>=2;
@@ -1205,7 +1232,49 @@ const app = {
       </div>`;
     });
     h+=`<div class="warn">ルーティンは設計メモです。実際の曜日割り当ては「種目」タブで各種目に曜日を設定してください。</div>`;
+
+    // ---- 部位カラー設定 ----
+    h+=`<div class="sec-label" style="margin:22px 2px 6px">部位カラー</div>
+      <div class="xs" style="color:var(--muted);margin:0 2px 10px">カレンダーのドットや種目の色分けに使われます。5分割・PPLなど自分の分割に合わせて色を変更したり、部位を追加できます。</div>
+      <div class="card" style="padding:4px 14px">`;
+    allParts().forEach((p,i)=>{
+      const col=partColor(p);
+      const custom=(S.settings.customParts||[]).includes(p);
+      const overridden=S.settings.partColors&&S.settings.partColors[p];
+      h+=`<div class="row" style="align-items:center;gap:11px;padding:10px 0${i>0?';border-top:1px solid var(--border)':''}">
+        <span style="background:${col};width:17px;height:17px;border-radius:50%;flex-shrink:0;box-shadow:0 0 0 1px rgba(255,255,255,.12)"></span>
+        <div class="grow b">${esc(p)}${custom?' <span class="xs muted" style="font-weight:600">（追加）</span>':''}</div>
+        <input type="color" value="${col}" data-p="${esc(p)}" onchange="app.setPartColor(this.dataset.p,this.value)" style="width:42px;height:30px;border:1px solid var(--border);border-radius:8px;background:none;padding:2px;flex-shrink:0">
+        ${custom
+          ? `<button class="btn sm" data-p="${esc(p)}" onclick="app.delCustomPart(this.dataset.p)" style="flex-shrink:0;min-width:34px">×</button>`
+          : overridden
+            ? `<button class="btn sm ghost" data-p="${esc(p)}" onclick="app.resetPartColor(this.dataset.p)" style="flex-shrink:0;font-size:11px">初期</button>`
+            : `<span style="width:34px;flex-shrink:0"></span>`}
+      </div>`;
+    });
+    h+=`</div>
+      <button class="btn full ghost sm" style="margin-top:10px" onclick="app.addCustomPart()">＋ 部位を追加（Push / Pull / Legs など）</button>`;
+
     this.el("v-routine").innerHTML=h;
+  },
+  setPartColor(p,v){ if(!S.settings.partColors)S.settings.partColors={}; S.settings.partColors[p]=v; persist(); this.renderRoutine(); },
+  resetPartColor(p){ if(S.settings.partColors) delete S.settings.partColors[p]; persist(); this.renderRoutine(); toast("初期色に戻しました"); },
+  addCustomPart(){
+    let n=prompt("追加する部位名（例：Push, Pull, Legs, 二頭 など）"); if(n==null)return;
+    n=n.replace(/['"<>]/g,'').trim(); if(!n) return;
+    if(allParts().includes(n)){ toast("すでにあります"); return; }
+    if(!S.settings.customParts)S.settings.customParts=[];
+    if(!S.settings.partColors)S.settings.partColors={};
+    S.settings.customParts.push(n);
+    const used=new Set(allParts().map(p=>partColor(p)));
+    S.settings.partColors[n]=AUTOPAL.find(c=>!used.has(c))||AUTOPAL[Math.floor(Math.random()*AUTOPAL.length)];
+    persist(); this.renderRoutine(); toast(n+" を追加しました");
+  },
+  delCustomPart(p){
+    if(!confirm(`「${p}」を削除しますか？\nこの部位を設定した種目は「その他」扱いになります。`))return;
+    S.settings.customParts=(S.settings.customParts||[]).filter(x=>x!==p);
+    if(S.settings.partColors) delete S.settings.partColors[p];
+    persist(); this.renderRoutine(); toast("削除しました");
   },
 
   // ---- routine editor ----
@@ -1252,7 +1321,7 @@ const app = {
     const vt=S.settings.volTarget;
     let h=`<h2>週間ボリューム目標</h2>
       <div class="xs" style="color:var(--muted);margin-bottom:14px">部位ごとの「週あたり目標セット数」。一般に維持で各部位10前後、成長狙いで12〜20が目安です。</div>`;
-    PARTS.forEach(p=>{
+    allParts().forEach(p=>{
       h+=`<div class="row" style="gap:10px;margin-bottom:10px;align-items:center">
         <div class="b grow">${p}</div>
         <input class="field tnum" style="margin:0;width:90px;text-align:center" type="number" inputmode="numeric"
@@ -1326,7 +1395,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v1.9 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.1 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1360,7 +1429,7 @@ const app = {
       <label class="f">カテゴリ</label>
       <div class="chips">${Object.keys(CATS).map(k=>`<span class="chip ${e.cat===k?'on':''}" onclick="app.pickEx('cat','${k}')">${CATS[k].label}</span>`).join("")}</div>
       <label class="f">部位</label>
-      <div class="chips">${PARTS.map(p=>`<span class="chip ${e.part===p?'on':''}" onclick="app.pickEx('part','${p}')">${p}</span>`).join("")}</div>
+      <div class="chips">${allParts().map(p=>`<span class="chip ${e.part===p?'on':''}" onclick="app.pickEx('part','${p}')">${p}</span>`).join("")}</div>
       <label class="f">実施する曜日</label>
       <div class="chips">${DOW.map((d,i)=>`<span class="chip ${e.days.includes(DOWKEY[i])?'on':''}" onclick="app.toggleDay('${DOWKEY[i]}')">${d}</span>`).join("")}</div>
       <label class="f">優先度</label>
