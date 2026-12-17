@@ -144,6 +144,14 @@
   .ex .meta{font-size:12px;color:var(--muted);margin-top:2px;}
   .ex.done{opacity:.5;}
   .ex.done .name{text-decoration:line-through;}
+  #reorderList{position:relative;}
+  .ritem{margin-bottom:10px;transition:box-shadow .15s,transform .05s;}
+  .rhandle{flex-shrink:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;
+    font-size:18px;color:var(--muted2);border-radius:10px;background:var(--surface2);
+    touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;}
+  .ritem.dragging{opacity:.95;box-shadow:0 10px 26px rgba(0,0,0,.45);transform:scale(1.02);
+    position:relative;z-index:5;background:var(--surface2);}
+  .ritem.dragging .rhandle{cursor:grabbing;color:var(--accent);}
 
   /* Big stat */
   .hero{background:linear-gradient(135deg,var(--surface2),var(--surface));
@@ -515,21 +523,12 @@ function weeklyVolume(){
   return out;
 }
 function volTarget(part){ return (S.settings.volTarget && S.settings.volTarget[part]) || 10; }
-// ---------- weekly volume trend (rolling 7-day buckets) ----------
-function volTrend(weeks, partFilter){
-  const today=todayStr(); const out=[];
-  for(let w=weeks-1; w>=0; w--){
-    let sets=0,vol=0;
-    S.logs.forEach(l=>{
-      const diff=daysBetween(l.date,today);
-      if(diff<w*7 || diff>=(w+1)*7) return;
-      if(partFilter){ const ex=S.exercises.find(e=>e.id===l.exerciseId); if(!ex||(ex.part||"その他")!==partFilter) return; }
-      sets+=l.sets.length; vol+=logVolume(l);
-    });
-    const d=new Date(); d.setDate(d.getDate()-w*7);
-    out.push({x:d.toISOString().slice(0,10), sets, vol});
-  }
-  return out;
+// ---------- 経過日数の色分け（直近=青 → サボり=赤）----------
+function recencyMeta(d){
+  if(d<=1) return {c:'#54A8F0', bg:'rgba(84,168,240,.10)', t:d===0?'今日':'昨日'};
+  if(d<=3) return {c:'#2DD4BF', bg:'rgba(45,212,191,.10)', t:d+'日前'};
+  if(d<=6) return {c:'#F2A33D', bg:'rgba(242,163,61,.10)', t:d+'日前'};
+  return {c:'#F2685C', bg:'rgba(242,104,92,.12)', t:d+'日前'};
 }
 
 // ---------- PR (personal records) ----------
@@ -723,23 +722,24 @@ const app = {
       this.el("v-menu").innerHTML=h; return;
     }
     if(custom){
-      h+=`<div class="xs" style="margin:0 2px 10px;color:var(--muted)">↑↓で自由に並び替え。この順番は「今日」タブの表示などにも使われます。</div>`;
+      h+=`<div class="xs" style="margin:0 2px 10px;color:var(--muted)">右の <b>☰</b> を長押し（またはそのままドラッグ）で並び替え。この順番は「今日」タブの表示にも使われます。</div>`;
       const ordered=S.exercises.slice().sort((a,b)=>(a.order||0)-(b.order||0));
-      ordered.forEach((e,i)=>{
+      h+=`<div id="reorderList">`;
+      ordered.forEach((e)=>{
         const c=CATS[e.cat];
-        h+=`<div class="ex" style="border-left:6px solid ${partColor(e.part)}">
+        h+=`<div class="ex ritem" data-id="${e.id}" style="border-left:6px solid ${partColor(e.part)}">
           <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
-          <div class="grow" onclick="app.editExercise('${e.id}')">
+          <div class="grow" onclick="app.exTap('${e.id}')">
             <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
             <div class="meta"><span style="color:${partColor(e.part)};font-weight:800">${e.part}</span></div>
           </div>
-          <div class="row" style="gap:4px;flex-shrink:0">
-            <button class="btn sm" style="padding:8px 11px;${i===0?'opacity:.3;pointer-events:none':''}" onclick="app.moveExercise('${e.id}',-1)">↑</button>
-            <button class="btn sm" style="padding:8px 11px;${i===ordered.length-1?'opacity:.3;pointer-events:none':''}" onclick="app.moveExercise('${e.id}',1)">↓</button>
-          </div>
+          <div class="rhandle" aria-label="並び替え">☰</div>
         </div>`;
       });
-      this.el("v-menu").innerHTML=h; return;
+      h+=`</div>`;
+      this.el("v-menu").innerHTML=h;
+      this.initReorder();
+      return;
     }
     const sortFn=(a,b)=> ((a.paused?1:0)-(b.paused?1:0))
       || ((S.settings.sortBy==="recency")
@@ -785,13 +785,50 @@ const app = {
     const da=la?daysBetween(la.date,todayStr()):9999, db=lb?daysBetween(lb.date,todayStr()):9999;
     return db-da; },
   setSort(v){ S.settings.sortBy=v; persist(); this.render(this.tab); },
-  moveExercise(id,dir){
-    const ordered=S.exercises.slice().sort((a,b)=>(a.order||0)-(b.order||0));
-    const i=ordered.findIndex(e=>e.id===id); const j=i+dir;
-    if(i<0||j<0||j>=ordered.length) return;
-    const oa=ordered[i].order||0, ob=ordered[j].order||0;
-    ordered[i].order=ob; ordered[j].order=oa;
-    persist(); this.renderMenu();
+  exTap(id){ if(this._suppressTap) return; this.editExercise(id); },
+  commitReorder(ids){ ids.forEach((id,i)=>{ const e=S.exercises.find(x=>x.id===id); if(e)e.order=i; });
+    persist(); this.renderMenu(); },
+  initReorder(){
+    const list=this.el("reorderList"); if(!list) return;
+    let drag=null, lpTimer=null, pid=null, startY=0, didDrag=false;
+    const clearLP=()=>{ if(lpTimer){ clearTimeout(lpTimer); lpTimer=null; } };
+    const begin=(item)=>{ drag=item; didDrag=true; item.classList.add("dragging");
+      if(pid!=null){ try{ list.setPointerCapture(pid); }catch(e){} }
+      if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} };
+    list.addEventListener("pointerdown", e=>{
+      const item=e.target.closest(".ritem"); if(!item) return;
+      pid=e.pointerId; startY=e.clientY; didDrag=false;
+      if(e.target.closest(".rhandle")){ e.preventDefault(); begin(item); }
+      else { lpTimer=setTimeout(()=>begin(item), 320); }
+    });
+    list.addEventListener("pointermove", e=>{
+      if(!drag){ if(lpTimer && Math.abs(e.clientY-startY)>8) clearLP(); return; }
+      e.preventDefault();
+      const y=e.clientY;
+      for(const other of list.querySelectorAll(".ritem")){
+        if(other===drag) continue;
+        const r=other.getBoundingClientRect();
+        if(y>r.top && y<r.bottom){
+          const dr=drag.getBoundingClientRect();
+          if(r.top<dr.top) list.insertBefore(drag, other);
+          else list.insertBefore(drag, other.nextSibling);
+          break;
+        }
+      }
+    });
+    const finish=()=>{ clearLP();
+      if(drag){
+        drag.classList.remove("dragging");
+        const ids=[...list.querySelectorAll(".ritem")].map(r=>r.dataset.id);
+        drag=null; pid=null;
+        this._suppressTap=true; setTimeout(()=>{ this._suppressTap=false; }, 400);
+        this.commitReorder(ids);
+        return;
+      }
+      pid=null;
+    };
+    list.addEventListener("pointerup", finish);
+    list.addEventListener("pointercancel", finish);
   },
 
   // ---------------- STATS / ANALYSIS ----------------
@@ -1041,17 +1078,11 @@ const app = {
     });
     h+=`</div>`;
 
-    // 推移グラフ（週ごとの合計、直近12週）
-    const trend=volTrend(12).map(t=>({x:t.x, y:isLoad?dVol(t.vol):t.sets}));
-    const hasTrend=trend.some(t=>t.y>0);
-    h+=`<div class="sec-label">ボリュームの推移（週合計・直近12週）</div>
-      <div class="card">
-        <div class="xs muted bb" style="margin-bottom:6px">${isLoad?`総負荷量 (${U()})`:'総セット数'}</div>
-        ${hasTrend?lineChart(trend):'<div class="empty small" style="padding:20px">記録が増えると推移グラフが出ます</div>'}
+    // 部位別 前回実施日（経過日数で色分け：直近=青 → サボり=赤）
+    h+=`<div class="sec-label">部位別 前回実施日</div>
+      <div class="row" style="gap:10px 14px;flex-wrap:wrap;margin:-4px 2px 10px">
+        ${[['#54A8F0','0〜1日'],['#2DD4BF','2〜3日'],['#F2A33D','4〜6日'],['#F2685C','7日〜']].map(([c,l])=>`<span class="xs" style="color:var(--muted)"><span class="dot" style="background:${c};width:7px;height:7px"></span> ${l}</span>`).join("")}
       </div>`;
-
-    // 部位別 前回実施日（回復状況の推測は行わない）
-    h+=`<div class="sec-label">部位別 前回実施日</div>`;
     const lastByPart={};
     S.logs.forEach(l=>{ const ex=S.exercises.find(e=>e.id===l.exerciseId); if(!ex)return;
       const p=ex.part||"その他"; if(!lastByPart[p]||l.date>lastByPart[p]) lastByPart[p]=l.date; });
@@ -1059,10 +1090,11 @@ const app = {
       .sort((a,b)=>daysBetween(lastByPart[b],todayStr())-daysBetween(lastByPart[a],todayStr()));
     partsSorted.forEach(p=>{
       const d=daysBetween(lastByPart[p],todayStr());
-      h+=`<div class="card" style="padding:12px 14px;border-left:6px solid ${partColor(p)}"><div class="between">
-        <div class="b" style="color:${partColor(p)}">${p}</div>
+      const rc=recencyMeta(d);
+      h+=`<div class="card" style="padding:12px 14px;border-left:6px solid ${rc.c};background:${rc.bg}"><div class="between">
+        <div class="b" style="display:flex;align-items:center;gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${partColor(p)};display:inline-block"></span><span style="color:${partColor(p)}">${p}</span></div>
         <div class="row" style="gap:10px;align-items:baseline">
-          <span class="b tnum">${d===0?'今日':`${d}日前`}</span>
+          <span class="b tnum" style="color:${rc.c};font-size:16px">${rc.t}</span>
           <span class="xs muted tnum">${fmtDate(lastByPart[p])}</span>
         </div></div></div>`;
     });
@@ -1515,7 +1547,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.5 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.6 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
