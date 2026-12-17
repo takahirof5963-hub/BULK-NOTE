@@ -145,12 +145,11 @@
   .ex.done{opacity:.5;}
   .ex.done .name{text-decoration:line-through;}
   #reorderList{position:relative;}
-  .ritem{margin-bottom:10px;transition:box-shadow .15s,transform .05s;}
-  .rhandle{flex-shrink:0;width:40px;height:40px;display:flex;align-items:center;justify-content:center;
+  .ritem{margin-bottom:10px;transition:transform .18s cubic-bezier(.2,.7,.3,1);will-change:transform;}
+  .rhandle{flex-shrink:0;width:42px;height:42px;display:flex;align-items:center;justify-content:center;
     font-size:18px;color:var(--muted2);border-radius:10px;background:var(--surface2);
     touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;}
-  .ritem.dragging{opacity:.95;box-shadow:0 10px 26px rgba(0,0,0,.45);transform:scale(1.02);
-    position:relative;z-index:5;background:var(--surface2);}
+  .ritem.dragging{opacity:.97;box-shadow:0 12px 30px rgba(0,0,0,.5);position:relative;z-index:5;background:var(--surface2);}
   .ritem.dragging .rhandle{cursor:grabbing;color:var(--accent);}
 
   /* Big stat */
@@ -790,39 +789,82 @@ const app = {
     persist(); this.renderMenu(); },
   initReorder(){
     const list=this.el("reorderList"); if(!list) return;
-    let drag=null, lpTimer=null, pid=null, startY=0, didDrag=false;
+    const EDGE=96, MAXV=16;
+    let dragEl=null, pid=null, lpTimer=null, startY=0, lastClientY=0,
+        rows=[], baseTops=[], itemH=0, fromIndex=0, curIndex=0, grabDocY=0,
+        scrollV=0, raf=0;
+    const sy=()=>window.pageYOffset||document.documentElement.scrollTop||0;
     const clearLP=()=>{ if(lpTimer){ clearTimeout(lpTimer); lpTimer=null; } };
-    const begin=(item)=>{ drag=item; didDrag=true; item.classList.add("dragging");
+    const applyShifts=()=>{
+      rows.forEach((r,i)=>{
+        if(r===dragEl) return;
+        let shift=0;
+        if(curIndex>fromIndex && i>fromIndex && i<=curIndex) shift=-itemH;
+        else if(curIndex<fromIndex && i>=curIndex && i<fromIndex) shift=itemH;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    const updateDrag=(clientY)=>{
+      if(!dragEl) return;
+      const delta=(clientY+sy())-grabDocY;
+      dragEl.style.transform=`translateY(${delta}px)`;
+      const draggedTop=baseTops[fromIndex]+delta;
+      let idx=Math.round((draggedTop-baseTops[0])/itemH);
+      idx=Math.max(0,Math.min(rows.length-1,idx));
+      if(idx!==curIndex){ curIndex=idx; applyShifts(); }
+    };
+    const tick=()=>{
+      if(!dragEl || !scrollV){ raf=0; return; }
+      const before=sy(); window.scrollBy(0,scrollV);
+      if(sy()===before){ raf=0; return; } // hit top/bottom
+      updateDrag(lastClientY);
+      raf=requestAnimationFrame(tick);
+    };
+    const autoScroll=(clientY)=>{
+      let v=0;
+      if(clientY<EDGE) v=-Math.ceil((EDGE-clientY)/EDGE*MAXV);
+      else { const bottom=window.innerHeight-104; if(clientY>bottom) v=Math.ceil((clientY-bottom)/EDGE*MAXV); }
+      scrollV=v;
+      if(v && !raf) raf=requestAnimationFrame(tick);
+    };
+    const begin=(item)=>{
+      rows=[...list.querySelectorAll(".ritem")];
+      dragEl=item; fromIndex=rows.indexOf(item); curIndex=fromIndex;
+      baseTops=rows.map(r=>r.getBoundingClientRect().top+sy());
+      const rect=item.getBoundingClientRect();
+      itemH = rows.length>1 ? Math.abs(baseTops[1]-baseTops[0]) : rect.height+10;
+      grabDocY = lastClientY + sy();
+      item.classList.add("dragging");
+      item.style.transition="none";
+      this._suppressTap=true;
+      if(navigator.vibrate){ try{ navigator.vibrate(12); }catch(e){} }
       if(pid!=null){ try{ list.setPointerCapture(pid); }catch(e){} }
-      if(navigator.vibrate) try{ navigator.vibrate(12); }catch(e){} };
+    };
     list.addEventListener("pointerdown", e=>{
       const item=e.target.closest(".ritem"); if(!item) return;
-      pid=e.pointerId; startY=e.clientY; didDrag=false;
+      pid=e.pointerId; startY=e.clientY; lastClientY=e.clientY;
       if(e.target.closest(".rhandle")){ e.preventDefault(); begin(item); }
-      else { lpTimer=setTimeout(()=>begin(item), 320); }
+      else { lpTimer=setTimeout(()=>begin(item), 300); }
     });
     list.addEventListener("pointermove", e=>{
-      if(!drag){ if(lpTimer && Math.abs(e.clientY-startY)>8) clearLP(); return; }
+      lastClientY=e.clientY;
+      if(!dragEl){ if(lpTimer && Math.abs(e.clientY-startY)>8) clearLP(); return; }
       e.preventDefault();
-      const y=e.clientY;
-      for(const other of list.querySelectorAll(".ritem")){
-        if(other===drag) continue;
-        const r=other.getBoundingClientRect();
-        if(y>r.top && y<r.bottom){
-          const dr=drag.getBoundingClientRect();
-          if(r.top<dr.top) list.insertBefore(drag, other);
-          else list.insertBefore(drag, other.nextSibling);
-          break;
-        }
-      }
+      updateDrag(e.clientY);
+      autoScroll(e.clientY);
     });
-    const finish=()=>{ clearLP();
-      if(drag){
-        drag.classList.remove("dragging");
-        const ids=[...list.querySelectorAll(".ritem")].map(r=>r.dataset.id);
-        drag=null; pid=null;
-        this._suppressTap=true; setTimeout(()=>{ this._suppressTap=false; }, 400);
-        this.commitReorder(ids);
+    const finish=()=>{
+      clearLP(); scrollV=0; if(raf){ cancelAnimationFrame(raf); raf=0; }
+      if(dragEl){
+        const node=dragEl; dragEl=null; pid=null;
+        rows.forEach(r=>{ r.style.transition=""; r.style.transform=""; });
+        node.classList.remove("dragging");
+        setTimeout(()=>{ this._suppressTap=false; }, 300);
+        if(curIndex!==fromIndex){
+          const arr=rows.slice(); arr.splice(fromIndex,1); arr.splice(curIndex,0,node);
+          arr.forEach(s=>list.appendChild(s));
+          this.commitReorder([...list.querySelectorAll(".ritem")].map(r=>r.dataset.id));
+        }
         return;
       }
       pid=null;
@@ -1547,7 +1589,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.6 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.7 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
