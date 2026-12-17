@@ -142,8 +142,10 @@
     justify-content:center;font-weight:800;font-size:17px;}
   .ex .name{font-weight:800;font-size:16px;}
   .ex .meta{font-size:12px;color:var(--muted);margin-top:2px;}
-  .ex.done{opacity:.5;}
+  .ex.done{opacity:.52;}
   .ex.done .name{text-decoration:line-through;}
+  .pausetag{display:inline-block;font-size:11px;font-weight:800;line-height:1;padding:3px 8px;
+    border-radius:99px;background:rgba(242,163,61,.2);color:#F2A33D;}
   #reorderList{position:relative;}
   .ritem{margin-bottom:10px;transition:transform .18s cubic-bezier(.2,.7,.3,1);will-change:transform;}
   .rhandle{flex-shrink:0;width:42px;height:42px;display:flex;align-items:center;justify-content:center;
@@ -726,11 +728,11 @@ const app = {
       h+=`<div id="reorderList">`;
       ordered.forEach((e)=>{
         const c=CATS[e.cat];
-        h+=`<div class="ex ritem" data-id="${e.id}" style="border-left:6px solid ${partColor(e.part)}">
+        h+=`<div class="ex ritem ${e.paused?'done':''}" data-id="${e.id}" style="border-left:6px solid ${partColor(e.part)}">
           <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
           <div class="grow" onclick="app.exTap('${e.id}')">
-            <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
-            <div class="meta"><span style="color:${partColor(e.part)};font-weight:800">${e.part}</span></div>
+            <div class="name ellip">${esc(e.name)}</div>
+            <div class="meta">${e.paused?'<span class="pausetag">休止中</span> ':''}<span style="color:${partColor(e.part)};font-weight:800">${e.part}</span></div>
           </div>
           <div class="rhandle" aria-label="並び替え">☰</div>
         </div>`;
@@ -751,8 +753,8 @@ const app = {
       return `<div class="ex ${e.paused?'done':''}" onclick="app.editExercise('${e.id}')" style="border-left:6px solid ${partColor(e.part)}">
           <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
           <div class="grow">
-            <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
-            <div class="meta"><span style="color:${partColor(e.part)};font-weight:800">${e.part}</span> ・ ${dayStr||"曜日未設定"} ・ ${'★'.repeat(e.priority||1)}
+            <div class="name ellip">${esc(e.name)}</div>
+            <div class="meta">${e.paused?'<span class="pausetag">休止中</span> ':''}<span style="color:${partColor(e.part)};font-weight:800">${e.part}</span> ・ ${dayStr||"曜日未設定"} ・ ${'★'.repeat(e.priority||1)}
               ${since!==null?` ・ ${since}日前`:''}</div>
           </div>
           <svg width="20" height="20" viewBox="0 0 24 24" style="stroke:var(--muted2);fill:none;stroke-width:2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
@@ -1589,7 +1591,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.7 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v2.8 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1683,8 +1685,8 @@ const app = {
       return `<div class="ex ${e.paused?'done':''}" onclick="app.recordSheet('${e.id}','${date}')">
         <div class="cat" style="background:${c.bg};color:${c.color}">${c.short}</div>
         <div class="grow">
-          <div class="name ellip">${esc(e.name)} ${e.paused?'<span class="pill" style="margin-left:4px">休止</span>':''}</div>
-          <div class="meta">${e.part} ・ ${since===null?'記録なし':since===0?'今日実施済み':since+'日前'}${e.days.includes(tk)?'':' ・ 今日は予定外'}</div>
+          <div class="name ellip">${esc(e.name)}</div>
+          <div class="meta">${e.paused?'<span class="pausetag">休止中</span> ':''}${e.part} ・ ${since===null?'記録なし':since===0?'今日実施済み':since+'日前'}${e.days.includes(tk)?'':' ・ 今日は予定外'}</div>
         </div>
         <svg width="22" height="22" viewBox="0 0 24 24" style="stroke:var(--muted2);fill:none;stroke-width:2;stroke-linecap:round"><path d="M9 18l6-6-6-6"/></svg>
       </div>`;
