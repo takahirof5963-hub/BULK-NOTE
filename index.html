@@ -489,7 +489,7 @@ function bodyWeightAt(date){
   for(const b of _bodySorted){ if(b.date<=date) best=b.weight; else break; }
   return (best!=null?best:_bodySorted[0].weight)||0;
 }
-function logVolume(log){ return log.sets.reduce((s,x)=>s+(+x.weight||0)*(+x.reps||0),0); }
+function logVolume(log){ const bw = log.bw ? bodyWeightAt(log.date) : 0; return log.sets.reduce((s,x)=>s+((+x.weight||0)+bw)*(+x.reps||0),0); }
 function logTopSet(log){ // e(推定1RM)は加重種目のとき体重を加味。w は入力重量（荷重分）のまま＝漸進提案に使う
   const bw = log.bw ? bodyWeightAt(log.date) : 0;
   let best=null;
@@ -502,7 +502,8 @@ function exPRInfo(exId){ // best est1RM ever + date, and best raw weight + date
   let best=0,date=null,maxW=0,maxWDate=null;
   exLogs(exId).forEach(l=>{ const t=logTopSet(l);
     if(t&&t.e>best){best=t.e;date=l.date;}
-    l.sets.forEach(s=>{ if(+s.weight>maxW){maxW=+s.weight;maxWDate=l.date;} }); });
+    const lbw = l.bw ? bodyWeightAt(l.date) : 0;
+    l.sets.forEach(s=>{ const w=(+s.weight||0)+lbw; if(w>maxW){maxW=w;maxWDate=l.date;} }); });
   return best?{e:best,date,maxW,maxWDate}:null;
 }
 function exTotals(exId){ const logs=exLogs(exId);
@@ -1644,7 +1645,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v3.3 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v3.4 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1779,9 +1780,11 @@ const app = {
       time:(existing&&existing.time)||nowHM()};
     this.drawRecord(ex,last,sug);
   },
+  gotoExStats(exId){ this.closeSheet(); this._statMode='ex'; this._statEx=exId; this.go('stats'); },
   drawRecord(ex,last,sug){
     const r=this._rec;
-    let h=`<h2>${esc(ex.name)} <span class="pill" style="vertical-align:middle">${ex.part}</span></h2>`;
+    let h=`<h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:44px">${esc(ex.name)} <span class="pill" style="vertical-align:middle">${ex.part}</span>
+      <button class="btn sm ghost" style="margin-left:auto;font-size:12px;padding:7px 12px;white-space:nowrap" onclick="app.gotoExStats('${ex.id}')">📊 分析を見る</button></h2>`;
     h+=`<div class="row" style="gap:8px;margin-bottom:12px">
       <input class="field tnum" type="date" id="recDate" value="${r.date}" style="margin:0;flex:1;min-width:0"
         onchange="app._rec.date=this.value">
