@@ -197,6 +197,9 @@
     padding:10px 6px;border-radius:9px;text-align:center;outline:none;font-weight:700;}
   .setrow input:focus{border-color:var(--accent);}
   .setrow .del{color:var(--muted2);font-size:20px;display:flex;justify-content:center;}
+  .setrm{font-size:11px;color:var(--muted);text-align:right;margin:-4px 42px 8px 0;min-height:0;}
+  .setrm:empty{display:none;}
+  .setrm b{color:var(--accent);font-weight:800;}
   .setsub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--muted);
     margin:-2px 2px 10px;padding:7px 10px;background:var(--surface2);border-radius:10px;}
   .setsub input{width:54px;text-align:center;background:var(--bg);border:1px solid var(--border);
@@ -1673,7 +1676,7 @@ const app = {
       <div class="xs" style="color:var(--muted);margin:-4px 2px 10px">Strong / Hevy / FitNotes のエクスポートCSV、または「日付・種目・重量・回数」列を持つ任意のCSVに対応。同じ種目×日付の既存記録はスキップされ、二重取り込みを防ぎます。</div>
       <button class="btn full danger" onclick="app.resetAll()">全データを消去</button>
       <div class="warn" style="margin-top:14px">${storageOK()?'データはこの端末のブラウザに保存されています（localStorage）。バックアップは「書き出す」から。':'⚠ この環境では永続保存が無効のため、リロードで消えます。Cloudflare Pages 等に配置すると保存されます。'}</div>
-      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v3.7 — PWA / オフライン動作</div>`;
+      <div class="xs muted" style="text-align:center;margin-top:8px">BULK NOTE v3.8 — PWA / オフライン動作</div>`;
     this.el("v-settings").innerHTML=h;
   },
   setTheme(t){ this.applyTheme(t); this.renderSettings(); toast("テーマを変更しました"); },
@@ -1812,11 +1815,11 @@ const app = {
   gotoExStats(exId){ this.closeSheet(); this._statMode='ex'; this._statEx=exId; this.go('stats'); },
   drawRecord(ex,last,sug){
     const r=this._rec;
-    let h=`<h2 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:44px">${esc(ex.name)} <span class="pill" style="vertical-align:middle">${ex.part}</span>
-      <button class="btn sm ghost" style="margin-left:auto;font-size:12px;padding:7px 12px;white-space:nowrap" onclick="app.gotoExStats('${ex.id}')">📊 分析を見る</button></h2>`;
+    let h=`<h2 style="padding-right:44px;margin-bottom:6px">${esc(ex.name)} <span class="pill" style="vertical-align:middle">${ex.part}</span></h2>
+      <button class="btn sm ghost" style="margin:0 0 14px;font-size:12px;padding:7px 12px" onclick="app.gotoExStats('${ex.id}')">📊 この種目の分析を見る ›</button>`;
     h+=`<div class="row" style="gap:8px;margin-bottom:12px">
       <input class="field tnum" type="date" id="recDate" value="${r.date}" max="${todayStr()}" style="margin:0;flex:1;min-width:0"
-        onchange="app._rec.date=this.value">
+        onchange="app._rec.date=this.value;app.updateRMPreview()">
       <input class="field tnum" type="time" id="recTime" value="${r.time||''}" style="margin:0;flex:0 0 108px;min-width:0"
         onchange="app._rec.time=this.value">
     </div>`;
@@ -1894,8 +1897,16 @@ const app = {
       <input type="number" inputmode="numeric" placeholder="0" value="${s.reps}" oninput="app.editSet(${i},'reps',this.value)">
       <input type="number" inputmode="decimal" placeholder="-" value="${s.rpe}" oninput="app.editSet(${i},'rpe',this.value)">
       <div class="del" onclick="app.delSet(${i})">×</div>
-    </div>${sub}`;
+    </div><div class="setrm" id="setrm${i}">${this.setRMText(s)}</div>${sub}`;
   },
+  setRMText(s){ const r=this._rec; if(!r || !(+s.reps)) return '';
+    const pureBw = r.isBw && r.bwMode==='bw';
+    const bwD = r.isBw ? dW(bodyWeightAt(r.date), r.unit) : 0;
+    const cr = countedReps(s);
+    if(cr<=0) return 'ネガ/補助のみ（計算外）';
+    const w = (pureBw?0:(+s.weight||0)) + bwD;
+    if(w<=0) return '';
+    return `推定1RM <b>${est1RM(w,cr)}${r.unit}</b>${cr<(+s.reps)?`（${cr}回で計算）`:''}`; },
   editSet(i,k,v){ this._rec.sets[i][k]=v; if(k!=="rpe") this.updateRMPreview(); },
   addMemoText(t){ const ta=this.el("recMemo"); if(!ta)return;
     ta.value = ta.value.trim() ? (ta.value.replace(/\s+$/,"")+" / "+t) : t;
@@ -1931,6 +1942,7 @@ const app = {
     r.sets[0].weight=dW(sug.weight,r.unit); r.sets[0].reps=sug.reps;
     const ex=S.exercises.find(e=>e.id===r.exId); this.drawRecord(ex,lastLog(r.exId),sug); },
   updateRMPreview(){ const r=this._rec; if(!r)return;
+    r.sets.forEach((s,i)=>{ const e=this.el("setrm"+i); if(e) e.innerHTML=this.setRMText(s); });
     const el=this.el("rmPreview"); if(!el)return;
     const pureBw = r.isBw && r.bwMode==='bw';
     const bwD = r.isBw ? dW(bodyWeightAt(r.date), r.unit) : 0; // 自重種目は体重を加算（表示単位）
